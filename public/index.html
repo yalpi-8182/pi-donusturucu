@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pi Dönüştürücü — MP4'ten MP3'e Şık ve Hızlı Ses Dönüştürücü</title>
+  <meta name="description" content="Pi Dönüştürücü ile MP4 videolarınızı saniyeler içinde yüksek kaliteli (320 kbps) MP3 ses dosyalarına çevirin, kırpın ve tek tıkla indirin." />
+  <meta name="theme-color" content="#140A26" />
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Tam Ekran Sürükle-Bırak Karşılama Katmanı -->
+  <div id="globalDropOverlay" class="global-drop-overlay" aria-hidden="true">
+    <div class="global-drop-box">
+      <img src="./assets/logo.svg" alt="Pi Dönüştürücü" class="overlay-logo" />
+      <h2>MP4 Dosyalarınızı Buraya Bırakın</h2>
+      <p>Pi Dönüştürücü dosyalarınızı anında listeye ekleyecek</p>
+    </div>
+  </div>
+
+  <!-- Arka Plan Piya Atmosfer Işıkları -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-purple"></div>
+    <div class="orb orb-pink"></div>
+    <div class="orb orb-cyan"></div>
+  </div>
+
+  <!-- Üst Gezinme Çubuğu -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="./" class="brand" aria-label="Pi Dönüştürücü Ana Sayfa">
+        <div class="brand-logo-wrap">
+          <img src="./assets/logo.svg" alt="Pi Dönüştürücü Logo" class="brand-logo" />
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <span class="brand-name">Pi Dönüştürücü</span>
+            <span class="brand-badge">PRO SES</span>
+          </div>
+          <span class="brand-sub">MP4'ten MP3'e Stüdyo Dönüştürücü</span>
+        </div>
+      </a>
+
+      <div class="topbar-actions">
+        <div id="engineBadge" class="engine-pill" title="Aktif Ses Dönüştürme Motoru">
+          <span class="pulse-dot"></span>
+          <span id="engineBadgeText">Motor Hazırlanıyor...</span>
+        </div>
+
+        <label class="auto-dl-pill" title="Açık olduğunda dönüşüm biter bitmez MP3 dosyanız otomatik olarak indirilir">
+          <input type="checkbox" id="autoDownloadToggle" />
+          <span class="switch-ui"></span>
+          <span class="auto-dl-label">Otomatik İndir</span>
+        </label>
+
+        <button id="themeToggleBtn" class="icon-btn" type="button" title="Gece / Gündüz Temasını Değiştir" aria-label="Temayı Değiştir">
+          <svg id="iconSun" class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="iconMoon" class="theme-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Hero Başlık Bölümü -->
+    <section class="hero">
+      <div class="hero-pill">
+        <span class="sparkle">✦</span>
+        <span>Piya Tasarım Çizgisi • Reklamsız &amp; Anında Direkt İndirme</span>
+      </div>
+      <h1 class="hero-title">
+        Videolarınızı Saniyeler İçinde
+        <span class="gradient-text">Kristal Netliğinde MP3'e</span>
+        Çevirin
+      </h1>
+      <p class="hero-desc">
+        MP4 dosyalarınızı yükleyin; <strong>320 kbps</strong> stüdyo kalitesi, ses kırpma, ses yükseltme ve otomatik kapak görseliyle tek tıkla cihazınıza indirin.
+      </p>
+    </section>
+
+    <!-- Ana Dönüştürücü Kartı -->
+    <section class="converter-shell" aria-label="Dosya Yükleme ve Dönüştürme Paneli">
+      <!-- Kalite ve Genel Ayar Çubuğu -->
+      <div class="toolbar-bar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">MP3 Ses Kalitesi:</span>
+          <div class="segmented-control" role="radiogroup" aria-label="MP3 Bitrate Kalitesi">
+            <button type="button" class="seg-btn" data-bitrate="128">
+              <span class="seg-main">128 kbps</span>
+              <span class="seg-sub">Standart</span>
+            </button>
+            <button type="button" class="seg-btn" data-bitrate="192">
+              <span class="seg-main">192 kbps</span>
+              <span class="seg-sub">Dengeli</span>
+            </button>
+            <button type="button" class="seg-btn" data-bitrate="256">
+              <span class="seg-main">256 kbps</span>
+              <span class="seg-sub">Yüksek</span>
+            </button>
+            <button type="button" class="seg-btn active" data-bitrate="320">
+              <span class="seg-main">320 kbps</span>
+              <span class="seg-sub gold-tag">Maksimum 🔥</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="toolbar-options">
+          <label class="chip-check" title="Videodan otomatik kapak fotoğrafı yakalayıp MP3 dosyasına gömer">
+            <input type="checkbox" id="globalCoverCheck" checked />
+            <span>Kapak Görseli Göm</span>
+          </label>
+          <label class="chip-check" title="Kısık veya dengesiz sesli videolarda ses seviyesini otomatik dengeler">
+            <input type="checkbox" id="globalNormalizeCheck" />
+            <span>Akıllı Ses Dengele</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Dosya Yükleme / Sürükle-Bırak Alanı -->
+      <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="MP4 Dosyası Seç veya Sürükle Bırak">
+        <input
+          type="file"
+          id="fileInput"
+          accept=".mp4,video/mp4,.m4v,.mov,.webm,.mkv,video/*"
+          multiple
+          hidden
+        />
+        <div class="drop-icon-ring">
+          <svg class="drop-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span class="format-floating-tag format-mp4">MP4</span>
+          <span class="format-floating-tag format-mp3">MP3</span>
+        </div>
+
+        <h2 class="drop-title">MP4 Dosyanızı Seçin veya Buraya Sürükleyin</h2>
+        <p class="drop-subtitle">
+          Tek seferde bir veya birden fazla video ekleyebilirsiniz • <kbd>Ctrl</kbd> + <kbd>V</kbd> ile yapıştırma desteklenir
+        </p>
+
+        <div class="drop-cta-row">
+          <button type="button" id="selectFilesBtn" class="btn btn-primary btn-lg">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 5v14M5 12h14"></path>
+            </svg>
+            <span>MP4 Dosyası Seç</span>
+          </button>
+        </div>
+
+        <div class="supported-pills">
+          <span>✓ MP4 → MP3</span>
+          <span>✓ Türkçe Karakter Uyumlu</span>
+          <span>✓ Ses Kırpma &amp; Yükseltme</span>
+          <span>✓ Tek Tıkla Direkt İndirme</span>
+        </div>
+      </div>
+
+      <!-- Kuyruk Üst İşlem Çubuğu (Dosya Eklendiğinde Görünür) -->
+      <div id="queueHeader" class="queue-header hidden">
+        <div class="queue-summary">
+          <span id="queueCountBadge" class="count-pill">0 Dosya</span>
+          <span id="queueStatusSummary" class="queue-status-text">Dönüştürmeye hazır</span>
+        </div>
+
+        <div class="queue-actions">
+          <button type="button" id="addMoreBtn" class="btn btn-ghost btn-sm">
+            + Dosya Ekle
+          </button>
+          <button type="button" id="convertAllBtn" class="btn btn-primary btn-sm">
+            <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span id="convertAllBtnText">Tümünü MP3'e Dönüştür</span>
+          </button>
+          <button type="button" id="downloadZipBtn" class="btn btn-amber btn-sm hidden" title="Dönüştürülen tüm MP3 dosyalarını tek bir ZIP paketi halinde indir">
+            <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Tümünü İndir (.ZIP)</span>
+          </button>
+          <button type="button" id="clearAllBtn" class="btn btn-subtle btn-sm" title="Listeyi Temizle">
+            Temizle
+          </button>
+        </div>
+      </div>
+
+      <!-- Dosya Kartları Listesi -->
+      <div id="fileList" class="file-list" aria-live="polite"></div>
+    </section>
+
+    <!-- Özellik Kartları -->
+    <section class="features-grid" aria-label="Pi Dönüştürücü Özellikleri">
+      <article class="feature-card">
+        <div class="feature-icon icon-pink">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </div>
+        <h3>Zahmetsiz &amp; Rahat İndirme</h3>
+        <p>
+          Karmaşık yönlendirmeler veya beklemeler yok. Dönüşüm bittiği anda <strong>MP3 İndir</strong>, <strong>Klasör Seçerek Kaydet</strong> veya <strong>Otomatik İndir</strong> ile dosyanız anında elinizde.
+        </p>
+      </article>
+
+      <article class="feature-card">
+        <div class="feature-icon icon-purple">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+        </div>
+        <h3>Gerçek 320 kbps &amp; ID3 Kapak</h3>
+        <p>
+          Videonuzdan dilediğiniz kareyi otomatik kapak fotoğrafı olarak MP3'e gömer; şarkı adı, sanatçı ve albüm etiketlerini eksiksiz işler.
+        </p>
+      </article>
+
+      <article class="feature-card">
+        <div class="feature-icon icon-cyan">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+        </div>
+        <h3>Ses Kırpma &amp; Güçlendirme</h3>
+        <p>
+          Videonun yalnızca istediğiniz saniyelerini kesin, kısık sesli videoları <strong>%200'e kadar</strong> yükseltin ve yumuşak giriş/çıkış (fade) ekleyin.
+        </p>
+      </article>
+    </section>
+
+    <!-- Nasıl Çalışır Kısa Adımlar -->
+    <section class="steps-banner">
+      <div class="step-item">
+        <span class="step-num">1</span>
+        <div>
+          <h4>MP4 Videonuzu Ekleyin</h4>
+          <p>Bilgisayarınızdan veya telefonunuzdan videonuzu sürükleyip bırakın.</p>
+        </div>
+      </div>
+      <div class="step-divider"></div>
+      <div class="step-item">
+        <span class="step-num">2</span>
+        <div>
+          <h4>Kalite ve Ayarları Seçin</h4>
+          <p>320 kbps seçin; dilerseniz sesi kırpın veya dosya adını düzenleyin.</p>
+        </div>
+      </div>
+      <div class="step-divider"></div>
+      <div class="step-item">
+        <span class="step-num">3</span>
+        <div>
+          <h4>Dinleyin ve Rahatça İndirin</h4>
+          <p>Ön dinleme oynatıcısıyla kontrol edin ve tek tıkla MP3 olarak kaydedin.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/logo.svg" alt="" class="footer-logo" />
+        <span><strong>Pi Dönüştürücü</strong> • Piya Tasarım Ailesi</span>
+      </div>
+      <p class="footer-note">Tüm dönüşümler güvenli ve yüksek kaliteli MP3 (MPEG Audio Layer III) standardında gerçekleştirilir.</p>
+    </div>
+  </footer>
+
+  <!-- Bildirim Kutusu (Toast) -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

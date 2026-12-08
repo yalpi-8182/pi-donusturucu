@@ -1,0 +1,18 @@
+{
+  "name": "pi-donusturucu",
+  "version": "1.0.0",
+  "description": "Pi Dönüştürücü — MP4'ten MP3'e Profesyonel Ses Dönüştürücü",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node test_e2e.js"
+  },
+  "keywords": [
+    "mp4-to-mp3",
+    "audio-converter",
+    "pi-donusturucu",
+    "piya"
+  ],
+  "license": "MIT"
+}

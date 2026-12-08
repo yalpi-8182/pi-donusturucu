@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="piyaBg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E0E3A"/>
+      <stop offset="55%" stop-color="#140A26"/>
+      <stop offset="100%" stop-color="#280926"/>
+    </linearGradient>
+
+    <linearGradient id="piyaNeon" x1="36" y1="44" x2="220" y2="212" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="48%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#FF2E93"/>
+    </linearGradient>
+
+    <linearGradient id="piyaBorder" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#8B5CF6" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#EC4899" stop-opacity="0.6"/>
+    </linearGradient>
+
+    <filter id="neonGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="blur1"/>
+      <feGaussianBlur stdDeviation="3" result="blur2"/>
+      <feMerge>
+        <feMergeNode in="blur1"/>
+        <feMergeNode in="blur2"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Squircle Backdrop (Piya Launch Background #140A26) -->
+  <rect x="8" y="8" width="240" height="240" rx="60" fill="url(#piyaBg)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="58.5" stroke="url(#piyaBorder)" stroke-width="3"/>
+
+  <!-- Subtle inner ambient glow -->
+  <circle cx="72" cy="68" r="68" fill="#38BDF8" fill-opacity="0.09"/>
+  <circle cx="190" cy="190" r="76" fill="#EC4899" fill-opacity="0.12"/>
+
+  <!-- Neon Pi + Soundwave Ribbon -->
+  <g filter="url(#neonGlow)">
+    <!-- Top Pi Bar morphing into audio wave -->
+    <path d="M56 88 H178 C194 88 204 76 204 64" stroke="url(#piyaNeon)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Left Leg of Pi -->
+    <path d="M98 88 L82 174 C79 188 68 194 58 190" stroke="url(#piyaNeon)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Right Leg of Pi curving into MP3 Musical Hook / Wave -->
+    <path d="M148 88 L138 158 C135 180 148 194 168 194 C184 194 196 182 198 166" stroke="url(#piyaNeon)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Audio Equalizer Bars on the right -->
+    <path d="M188 118 V142" stroke="#EC4899" stroke-width="11" stroke-linecap="round"/>
+    <path d="M210 106 V154" stroke="#FF2E93" stroke-width="11" stroke-linecap="round"/>
+  </g>
+
+  <!-- Crisp Inner Neon Tube Highlight (Piya 3D Neon Tube Signature) -->
+  <path d="M56 88 H178 C194 88 204 76 204 64" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M98 88 L82 174 C79 188 68 194 58 190" stroke="#FFFFFF" stroke-opacity="0.68" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M148 88 L138 158 C135 180 148 194 168 194 C184 194 196 182 198 166" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M188 118 V142" stroke="#FFD1E8" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M210 106 V154" stroke="#FFD1E8" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
+</svg>
