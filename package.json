@@ -1,7 +1,7 @@
 {
-  "name": "pi-donusturucu",
-  "version": "1.0.0",
-  "description": "Pi Dönüştürücü — MP4'ten MP3'e Profesyonel Ses Dönüştürücü",
+  "name": "pi-donusturucu-pro-studio",
+  "version": "2.0.0",
+  "description": "Pi Dönüştürücü Pro Stüdyo — Profesyonel Video Kurgu, Ses Mastering, Mikser ve Medya Dönüştürme Sistemi",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -9,9 +9,11 @@
     "test": "node test_e2e.js"
   },
   "keywords": [
+    "video-editor",
+    "audio-mastering",
     "mp4-to-mp3",
-    "audio-converter",
-    "pi-donusturucu",
+    "reels-maker",
+    "spectrum-visualizer",
     "piya"
   ],
   "license": "MIT"

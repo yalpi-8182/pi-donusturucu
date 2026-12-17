@@ -1,30 +1,35 @@
-# 🎵 Pi Dönüştürücü — MP4'ten MP3'e Şık ve Hızlı Ses Dönüştürücü
+# 🚀 Pi Dönüştürücü PRO STÜDYO 2.0
 
-**Piya** uygulamamızın tasarım dili (`#140A26` gece moru zemin, `#6A1B9A` kraliyet moru, `#D81B60` / `#FF2E93` neon pembe ve `#38BDF8` camgöbeği geçişleri + `#F9F7FC` açık mod) ile geliştirilmiş profesyonel MP4 → MP3 dönüştürme sitesi.
+**Piya Tasarım Ailesi** görsel kimliğiyle geliştirilmiş; içerik üreticileri, YouTuber'lar, TikTok/Reels editörleri, podcaster'lar ve müzisyenler için **6'sı 1 arada Profesyonel Video & Ses Edit Stüdyosu**.
 
-## ✨ Öne Çıkan Özellikler
+## 🛠️ 6 Profesyonel Stüdyo Modülü
 
-- **Gerçek Stüdyo Kalitesinde MP3 Dönüşümü:** `128 kbps`, `192 kbps`, `256 kbps` ve **`320 kbps`** Hi-Fi kalite seçenekleri.
-- **Zahmetsiz ve Rahat İndirme Deneyimi:**
-  - **Tek Tıkla MP3 İndir:** Dönüşüm bittiği anda doğrudan tarayıcınızın İndirilenler klasörüne Türkçe karakterleri bozulmadan (`.mp3` olarak) iner.
-  - **Klasör Seçerek Kaydet (Farklı Kaydet):** İstediğiniz klasörü (Masaüstü, Müzikler vb.) seçerek doğrudan kaydetme imkânı.
-  - **Otomatik İndir Modu:** Üst bardaki *Otomatik İndir* anahtarı açıldığında dönüşüm tamamlanır tamamlanmaz dosya kendiliğinden iner.
-  - **Toplu Dönüşüm & Tek Tıkla `.ZIP` İndirme:** Birden fazla MP4 yüklediğinizde tüm MP3'leri tek pakette indirebilirsiniz.
-  - **Anında Dosya Adı Düzenleme & Ön Dinleme:** İndirmeden önce yerleşik ses oynatıcısıyla dinleyebilir ve dosya adını değiştirebilirsiniz.
-- **Gelişmiş Stüdyo Ayarları:**
-  - **Ses Kırpma (Başlangıç / Bitiş):** Videoyu izleyerek yalnızca istediğiniz saniye aralığını MP3'e çevirme.
-  - **Ses Güçlendirme & Akıllı Dengeleme:** Kısık sesli videoları `%200`'e kadar yükseltme ve `dynaudnorm` ses dengeleme.
-  - **Yumuşak Giriş / Çıkış (Fade In & Fade Out):** Şarkı başlangıç ve bitişlerine profesyonel geçiş ekleme.
-  - **Otomatik Video Kapağı & ID3 Etiketleri:** Videonun dilediğiniz karesini (veya yüklediğiniz görseli) MP3 kapak fotoğrafı olarak gömer; Şarkı Adı ve Sanatçı bilgilerini işler.
+1. **🎵 Ses & MP3 Mastering Stüdyosu**
+   - `MP4, MKV, MOV, WEBM, MP3, WAV, FLAC, M4A, OGG, OPUS` arasında çoklu dönüşüm (`320 kbps` MP3 & Kayıpsız `WAV/FLAC`).
+   - **İnteraktif Ses Dalgası (Waveform) Kırpıcı:** Fareyle ses dalgası üzerinde sürükleyerek milimetrik kesim.
+   - **AI / FFT Dip Gürültü Temizleme (`afftdn`)** & **Otomatik Sessizlik / Boşluk Kesici (`silenceremove`)**.
+   - **Tek Tık Stüdyo Efektleri:** *Podcast & Seslendirme, Bas Güçlendirici, Slowed + Reverb, Nightcore, 8D Surround, Vokal Kısıcı (Karaoke), Lo-Fi Radyo*.
+   - **Hız (`0.5x–2.0x`) & Yarı-Ton Pitch (`-12..+12 st` Rubberband)**, **3-Band EQ (Bas/Mid/Tiz)**, **LUFS Yayın Normalizasyonu**, **ID3 Etiket & Video Kare Kapak Gömme**.
 
-## 🚀 Çalıştırma
+2. **🎬 Video Kurgu & Reels / TikTok Stüdyosu**
+   - **16:9 → 9:16 Bulanık Arka Planlı Dikey Reels/TikTok Dönüştürücü**, `1:1 Instagram` ve `16:9 Sinema` kadrajlama.
+   - **Boyut Küçültme (CRF Sıkıştırıcı):** Discord, WhatsApp ve e-posta için kaliteyi koruyarak yüksek sıkıştırma.
+   - **Sinematik Renk Düzenleme (LUT):** *Sinematik Teal & Warm, Piya Cyberpunk Neon, Canlı HDR, Vintage 90'lar, Siyah-Beyaz Noir* + Doygunluk & Keskinleştirme.
+   - **Slow-Mo / Timelapse Hız (`0.5x–3.0x`)**, Döndürme, Aynalama, Sessize Alma (B-Roll), **Yazı Filigranı**, **PNG Logo Gömme**, **`.SRT` Altyazı Gömme** ve **Kristal Netliğinde HD GIF Üretimi**.
 
-### Yöntem 1: Tek Çift Tıkla Başlatma (Windows)
-Klasör içindeki **`Baslat.bat`** dosyasına çift tıklamanız yeterlidir. Sunucu başlayacak ve tarayıcınız otomatik açılacaktır.
+3. **🔀 Birleştirici & Video + Müzik Mikseri**
+   - **YouTuber Auto-Ducking Müzik Mikseri:** Videodaki kişi konuşmaya başladığında arka plan müziğini otomatik kısar, sustuğunda yükseltir!
+   - **Çoklu Video Klip Birleştirici:** Farklı çözünürlük ve FPS'teki videoları otomatik 1080p'ye uyumlayarak tek videoda birleştirir.
+   - **Çoklu Ses / MP3 Birleştirici:** DJ tarzı yumuşak geçiş (*Crossfade*) desteğiyle sesleri birleştirir.
 
-### Yöntem 2: Terminal ile Başlatma
-```powershell
-cd C:\Users\Ferhat\Desktop\pi-donusturucu
-npm start
-```
-Ardından tarayıcınızda **http://localhost:3840** adresini açın.
+4. **📊 1080p Spektrum Video Üretici**
+   - Herhangi bir MP3/ses dosyasını kapak fotoğrafı, şarkı adı ve neon frekans/dalga animasyonuyla `16:9 YouTube`, `9:16 Reels` veya `1:1 Instagram` MP4 videosuna dönüştürür.
+
+5. **📸 Thumbnail Kare Yakalayıcı & Medya Teknik Röntgeni**
+   - Videonun istediğiniz anından başlıklı ve HDR filtreli PNG/JPG kapak fotoğrafı üretir; dosyanın Codec, Bitrate, FPS, Renk Uzayı ve Ses Kanalı röntgenini çıkarır.
+
+6. **🎙️ Canlı Stüdyo Kaydedici**
+   - Tarayıcı üzerinden canlı osiloskop görselli **Mikrofon Kaydı** ve sistem sesli **1080p Ekran Kaydı** alıp tek tıkla kurgu/mastering modüllerine aktarır.
+
+## ▶️ Çalıştırma
+Masaüstündeki `pi-donusturucu` klasörü içindeki **`Baslat.bat`** dosyasına çift tıklamanız yeterlidir (`http://localhost:3840`).

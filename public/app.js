@@ -1,53 +1,71 @@
 /**
- * Pi Dönüştürücü — İstemci Uygulama Mantığı
- * Özellikler:
- * - Çoklu MP4 Sürükle-Bırak & Yapıştırma
- * - Otomatik Video Kare Kapağı & Süre Analizi
- * - Ses Kırpma (Başlangıç/Bitiş), Ses Güçlendirme (%50-%200), Akıllı Ses Dengeleme, Fade In/Out
- * - ID3 Şarkı Adı, Sanatçı, Albüm & Özel Kapak Fotoğrafı Gömmeli 128-320 kbps MP3 Dönüşümü
- * - Canlı İlerleme (Yükleme + FFmpeg SSE) & Ön Dinleme Oynatıcısı
- * - Tek Tıkla Direkt İndirme, Klasör Seçerek Kaydet (Farklı Kaydet), Otomatik İndir ve Toplu ZIP İndirme
+ * Pi Dönüştürücü PRO STÜDYO 2.0 — İstemci Uygulama Motoru
+ * 6 Profesyonel Modül:
+ * 1) Ses & MP3 Mastering Stüdyosu (İnteraktif Canvas Waveform, AI Denoise, Sessizlik Kesici, Hız/Pitch, 3-Band EQ, 8D, Vokal Kısıcı)
+ * 2) Video Kurgu & Reels Stüdyosu (16:9->9:16 Bulanık Arka Plan, Boyut Sıkıştırma, Renk LUT, Hız, Yazı/Logo Filigran, SRT Altyazı, HD GIF)
+ * 3) Birleştirici & Video+Müzik Mikseri (YouTuber Auto-Ducking Konuşma Algılamalı Müzik Kısma + Çoklu Klip/Ses Birleştirme)
+ * 4) Spektrum Video Üretici (MP3 + Kapak -> 1080p YouTube / Reels Ses Dalgası Videosu)
+ * 5) Thumbnail Kare Yakalayıcı & Medya Teknik Röntgeni (Codec / Bitrate / FPS / Akış Analizi)
+ * 6) Canlı Stüdyo Kaydedici (Mikrofon + 1080p Ekran Kaydı -> Tek Tıkla Stüdyoya Aktarım)
  */
 
 (() => {
   const state = {
-    items: [], // Dosya kuyruğu
-    globalBitrate: 320,
-    embedCover: true,
-    normalizeAudio: false,
+    activeTab: 'audio',
     autoDownload: false,
     serverFfmpegReady: false,
     supportsSavePicker: typeof window.showSaveFilePicker === 'function',
+
+    // Sekme 1: Ses Kuyruğu & Varsayılanlar
+    audioItems: [],
+    globalFormat: 'mp3',
+    globalBitrate: 320,
+    globalPreset: 'clean',
+    embedCover: true,
+    normalizeAudio: false,
+    removeSilence: false,
+
+    // Sekme 2: Video Kurgu Durumu
+    vidEditor: {
+      file: null,
+      upload: null,
+      localUrl: '',
+      duration: 0,
+      logoUpload: null,
+      srtUpload: null,
+    },
+
+    // Sekme 3: Mikser & Birleştirici
+    mixer: {
+      submode: 'video_audio_mix',
+      videoFile: null,
+      videoUpload: null,
+      audioFile: null,
+      audioUpload: null,
+      concatItems: [], // { id, file, upload }
+    },
+
+    // Sekme 4: Spektrum Video
+    spectrum: {
+      audioFile: null,
+      audioUpload: null,
+      coverFile: null,
+      coverUpload: null,
+    },
+
+    // Sekme 5: Thumbnail & Röntgen
+    toolkit: {
+      file: null,
+      upload: null,
+      localUrl: '',
+    },
+
+    // Ortak Tamamlanan Çıktılar Kasası
+    vault: [], // { jobId, outputName, outputExt, outputMime, mediaKind, outputSize, moduleLabel }
   };
 
-  // DOM Referansları
-  const els = {
-    html: document.documentElement,
-    themeToggleBtn: document.getElementById('themeToggleBtn'),
-    iconSun: document.getElementById('iconSun'),
-    iconMoon: document.getElementById('iconMoon'),
-    engineBadgeText: document.getElementById('engineBadgeText'),
-    autoDownloadToggle: document.getElementById('autoDownloadToggle'),
-    globalCoverCheck: document.getElementById('globalCoverCheck'),
-    globalNormalizeCheck: document.getElementById('globalNormalizeCheck'),
-    segButtons: Array.from(document.querySelectorAll('.seg-btn')),
-    dropZone: document.getElementById('dropZone'),
-    fileInput: document.getElementById('fileInput'),
-    selectFilesBtn: document.getElementById('selectFilesBtn'),
-    addMoreBtn: document.getElementById('addMoreBtn'),
-    convertAllBtn: document.getElementById('convertAllBtn'),
-    convertAllBtnText: document.getElementById('convertAllBtnText'),
-    downloadZipBtn: document.getElementById('downloadZipBtn'),
-    clearAllBtn: document.getElementById('clearAllBtn'),
-    queueHeader: document.getElementById('queueHeader'),
-    queueCountBadge: document.getElementById('queueCountBadge'),
-    queueStatusSummary: document.getElementById('queueStatusSummary'),
-    fileList: document.getElementById('fileList'),
-    globalDropOverlay: document.getElementById('globalDropOverlay'),
-    toastContainer: document.getElementById('toastContainer'),
-  };
+  const $ = (id) => document.getElementById(id);
 
-  // Yardımcı Fonksiyonlar
   function uid() {
     return 'pi_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   }
@@ -89,9 +107,9 @@
   }
 
   function sanitizeBaseName(name) {
-    const noExt = String(name || 'pi-ses').replace(/\.[^/.]+$/, '');
+    const noExt = String(name || 'pi-studyo-cikti').replace(/\.[^/.]+$/, '');
     const cleaned = noExt.replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ').replace(/\s+/g, ' ').trim();
-    return cleaned || 'pi-donusturucu-ses';
+    return cleaned || 'pi-studyo-cikti';
   }
 
   function guessMetadataFromFilename(baseName) {
@@ -102,88 +120,82 @@
         title: baseName.slice(sepIdx + 3).trim(),
       };
     }
-    return {
-      artist: '',
-      title: baseName,
-    };
+    return { artist: '', title: baseName };
+  }
+
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function showToast(message) {
+    const container = $('toastContainer');
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = message;
-    els.toastContainer.appendChild(el);
+    container.appendChild(el);
     setTimeout(() => {
       el.style.opacity = '0';
       el.style.transform = 'translateY(8px)';
       el.style.transition = 'all 0.2s ease';
       setTimeout(() => el.remove(), 220);
-    }, 3200);
+    }, 3400);
   }
 
-  // Tema Yönetimi (Piya Koyu Neon / Piya Açık Mod)
-  function initThemeAndPrefs() {
+  // ==========================================================================
+  // TEMA, SEKME GEZGİNİ & MOTOR KONTROLÜ
+  // ==========================================================================
+  function switchStudioTab(tabName) {
+    state.activeTab = tabName;
+    document.querySelectorAll('.studio-tab').forEach((btn) => {
+      const active = btn.dataset.tab === tabName;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('.studio-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === `panel-${tabName}`);
+    });
+  }
+
+  function initThemeAndTabs() {
     const savedTheme = localStorage.getItem('pi_theme') || 'dark';
     applyTheme(savedTheme);
 
     const savedAutoDl = localStorage.getItem('pi_auto_download') === '1';
     state.autoDownload = savedAutoDl;
-    els.autoDownloadToggle.checked = savedAutoDl;
+    $('autoDownloadToggle').checked = savedAutoDl;
 
-    els.themeToggleBtn.addEventListener('click', () => {
-      const next = els.html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    $('themeToggleBtn').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       applyTheme(next);
       localStorage.setItem('pi_theme', next);
     });
 
-    els.autoDownloadToggle.addEventListener('change', () => {
-      state.autoDownload = els.autoDownloadToggle.checked;
+    $('autoDownloadToggle').addEventListener('change', (e) => {
+      state.autoDownload = e.target.checked;
       localStorage.setItem('pi_auto_download', state.autoDownload ? '1' : '0');
       showToast(
         state.autoDownload
-          ? 'Otomatik indirme açıldı: Dönüşen MP3 anında indirilecek.'
+          ? 'Otomatik indirme aktif: Tamamlanan her çıktı anında indirilecek.'
           : 'Otomatik indirme kapatıldı.'
       );
     });
 
-    els.globalCoverCheck.addEventListener('change', () => {
-      state.embedCover = els.globalCoverCheck.checked;
-      for (const item of state.items) {
-        if (item.status === 'idle') item.embedCover = state.embedCover;
-      }
-    });
-
-    els.globalNormalizeCheck.addEventListener('change', () => {
-      state.normalizeAudio = els.globalNormalizeCheck.checked;
-      for (const item of state.items) {
-        if (item.status === 'idle') item.normalize = state.normalizeAudio;
-      }
-    });
-
-    els.segButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const kbps = Number(btn.dataset.bitrate) || 320;
-        state.globalBitrate = kbps;
-        els.segButtons.forEach((b) => b.classList.toggle('active', b === btn));
-
-        for (const item of state.items) {
-          if (item.status === 'idle' || item.status === 'error') {
-            item.bitrate = kbps;
-            updateCardMetaUI(item);
-          }
-        }
-      });
+    document.querySelectorAll('.studio-tab').forEach((btn) => {
+      btn.addEventListener('click', () => switchStudioTab(btn.dataset.tab));
     });
   }
 
   function applyTheme(theme) {
-    els.html.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', theme);
     const isLight = theme === 'light';
-    els.iconSun.classList.toggle('hidden', isLight);
-    els.iconMoon.classList.toggle('hidden', !isLight);
+    $('iconSun').classList.toggle('hidden', isLight);
+    $('iconMoon').classList.toggle('hidden', !isLight);
   }
 
-  // Motor Sağlık Kontrolü
   async function checkEngine() {
     try {
       const res = await fetch('/api/health', { cache: 'no-store' });
@@ -191,32 +203,340 @@
         const data = await res.json();
         if (data && data.ffmpegAvailable) {
           state.serverFfmpegReady = true;
-          els.engineBadgeText.textContent = 'Stüdyo Ses Motoru Hazır';
+          $('engineBadgeText').textContent = 'FFmpeg Pro Stüdyo Motoru Hazır';
           return;
         }
       }
     } catch (_) {}
     state.serverFfmpegReady = false;
-    els.engineBadgeText.textContent = 'Tarayıcı İçi Ses Motoru Aktif';
+    $('engineBadgeText').textContent = 'Tarayıcı İçi Ses Motoru Aktif';
   }
 
-  // Video Önizleme Karesi ve Süresini Tarayıcıda Hızla Çıkar
-  function inspectVideoFileClient(item) {
+  // ==========================================================================
+  // ORTAK SUNUCU YÜKLEME, CANLI SSE İLERLEME VE RAHAT İNDİRME SİSTEMİ
+  // ==========================================================================
+  function uploadFileToServer(file, kind = 'media', onProgress = null) {
+    if (file._cachedUpload && file._cachedUpload.fileId) {
+      return Promise.resolve(file._cachedUpload);
+    }
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload', true);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.setRequestHeader(
+        'X-Pi-Meta',
+        encodeURIComponent(JSON.stringify({ filename: file.name || 'medya.bin', kind }))
+      );
+
+      xhr.upload.onprogress = (ev) => {
+        if (onProgress && ev.lengthComputable && ev.total > 0) {
+          onProgress(Math.round((ev.loaded / ev.total) * 100));
+        }
+      };
+
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText || '{}');
+          if (xhr.status >= 200 && xhr.status < 300 && data.fileId) {
+            file._cachedUpload = data;
+            resolve(data);
+          } else {
+            reject(new Error(data.error || 'Dosya sunucuya yüklenemedi.'));
+          }
+        } catch (_) {
+          reject(new Error('Sunucudan geçersiz yanıt alındı.'));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Sunucu bağlantısı kurulamadı.'));
+      xhr.send(file);
+    });
+  }
+
+  async function executeServerJob(jobType, inputIds, settings, onStateUpdate) {
+    const res = await fetch('/api/process', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobType, inputIds, settings }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.jobId) {
+      throw new Error(data.error || 'Stüdyo işlemi başlatılamadı.');
+    }
+
+    const jobId = data.jobId;
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let es = null;
+      let poll = null;
+
+      const cleanup = () => {
+        if (es) {
+          es.close();
+          es = null;
+        }
+        if (poll) {
+          clearInterval(poll);
+          poll = null;
+        }
+      };
+
+      const handle = (job) => {
+        if (settled || !job) return;
+        if (onStateUpdate) onStateUpdate(job);
+
+        if (job.status === 'done') {
+          settled = true;
+          cleanup();
+          resolve(job);
+        } else if (job.status === 'error') {
+          settled = true;
+          cleanup();
+          reject(new Error(job.error || 'İşlem başarısız oldu.'));
+        }
+      };
+
+      if (typeof window.EventSource === 'function') {
+        es = new EventSource(`/api/progress/${encodeURIComponent(jobId)}`);
+        es.onmessage = (ev) => {
+          try {
+            handle(JSON.parse(ev.data));
+          } catch (_) {}
+        };
+        es.onerror = () => {
+          if (es) {
+            es.close();
+            es = null;
+          }
+        };
+      }
+
+      poll = setInterval(async () => {
+        if (settled) return;
+        try {
+          const r = await fetch(`/api/job/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
+          if (r.ok) {
+            const d = await r.json();
+            handle(d.job);
+          }
+        } catch (_) {}
+      }, 650);
+    });
+  }
+
+  function triggerJobDownload(jobId, desiredFilename, fallbackBlobUrl = '') {
+    const a = document.createElement('a');
+    if (jobId) {
+      a.href = `/api/download/${encodeURIComponent(jobId)}?filename=${encodeURIComponent(desiredFilename)}`;
+    } else if (fallbackBlobUrl) {
+      a.href = fallbackBlobUrl;
+    } else {
+      return;
+    }
+    a.download = desiredFilename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function triggerSaveAsForJob(jobId, desiredFilename, mimeType = 'audio/mpeg', ext = '.mp3', clientBlob = null) {
+    if (!state.supportsSavePicker) {
+      triggerJobDownload(jobId, desiredFilename, clientBlob ? URL.createObjectURL(clientBlob) : '');
+      return;
+    }
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: desiredFilename,
+        types: [
+          {
+            description: `${ext.toUpperCase().replace('.', '')} Medya Dosyası`,
+            accept: { [mimeType]: [ext] },
+          },
+        ],
+      });
+
+      let blob = clientBlob;
+      if (!blob && jobId) {
+        const r = await fetch(
+          `/api/download/${encodeURIComponent(jobId)}?filename=${encodeURIComponent(desiredFilename)}`
+        );
+        if (!r.ok) throw new Error('Dosya indirilemedi.');
+        blob = await r.blob();
+      }
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      showToast(`"${handle.name}" seçtiğiniz klasöre kaydedildi!`);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      triggerJobDownload(jobId, desiredFilename);
+    }
+  }
+
+  // Tamamlanan Çıktılar Kasası (Outputs Vault)
+  function registerCompletedOutput(job, moduleLabel) {
+    if (!job || !job.id) return;
+    if (state.vault.some((v) => v.jobId === job.id)) return;
+
+    const entry = {
+      jobId: job.id,
+      outputName: job.outputName,
+      outputExt: job.outputExt || '.mp3',
+      outputMime: job.outputMime || 'application/octet-stream',
+      mediaKind: job.mediaKind || 'audio',
+      outputSize: job.outputSize || 0,
+      moduleLabel,
+    };
+    state.vault.unshift(entry);
+    renderOutputsVault();
+
+    if (state.autoDownload) {
+      triggerJobDownload(entry.jobId, entry.outputName);
+      showToast(`"${entry.outputName}" otomatik indiriliyor!`);
+    } else {
+      showToast(`"${entry.outputName}" hazır! Tek tıkla indirebilirsiniz.`);
+    }
+  }
+
+  function renderOutputsVault() {
+    const count = state.vault.length;
+    $('outputsVaultSection').classList.toggle('hidden', count === 0);
+    $('vaultQuickBtn').classList.toggle('hidden', count === 0);
+    $('vaultCountBadge').textContent = String(count);
+    $('vaultZipAllBtn').classList.toggle('hidden', count < 2);
+
+    const list = $('vaultList');
+    list.innerHTML = '';
+
+    for (const item of state.vault) {
+      const card = document.createElement('div');
+      card.className = 'vault-item';
+      const icon = item.mediaKind === 'video' ? '🎬' : item.mediaKind === 'image' ? '🖼️' : '🎵';
+      card.innerHTML = `
+        <div class="vault-item-top">
+          <div>
+            <div class="vault-name">${icon} ${escapeHtml(item.outputName)}</div>
+            <div class="meta-chips">
+              <span class="meta-chip">${escapeHtml(item.moduleLabel)}</span>
+              <span class="meta-chip chip-ready">${formatBytes(item.outputSize)}</span>
+            </div>
+          </div>
+        </div>
+        <div class="download-primary-group">
+          <button type="button" class="btn btn-download btn-sm js-v-dl">⬇️ İndir (${escapeHtml(item.outputExt.toUpperCase())})</button>
+          <button type="button" class="btn btn-ghost btn-sm js-v-save ${state.supportsSavePicker ? '' : 'hidden'}">📂 Klasör Seç</button>
+        </div>
+      `;
+      card.querySelector('.js-v-dl').addEventListener('click', () => {
+        triggerJobDownload(item.jobId, item.outputName);
+      });
+      card.querySelector('.js-v-save').addEventListener('click', () => {
+        triggerSaveAsForJob(item.jobId, item.outputName, item.outputMime, item.outputExt);
+      });
+      list.appendChild(card);
+    }
+  }
+
+  // Tekil modüller (Video, Mikser, Spektrum, Thumbnail) için ortak canlı ilerleme + ön izleme + indirme kutusu
+  function createLiveFeedbackController(containerEl, moduleLabel) {
+    return {
+      setProgress(stage, pct) {
+        containerEl.innerHTML = `
+          <div class="progress-area">
+            <div class="progress-meta">
+              <span>${escapeHtml(stage || 'İşleniyor...')}</span>
+              <span class="progress-pct">%${Math.round(pct || 0)}</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${Math.min(100, Math.max(3, pct || 3))}%"></div>
+            </div>
+          </div>
+        `;
+      },
+      setError(msg) {
+        containerEl.innerHTML = `<div class="error-banner">⚠️ ${escapeHtml(msg)}</div>`;
+      },
+      setDone(job) {
+        registerCompletedOutput(job, moduleLabel);
+        const streamUrl = `/api/stream/${encodeURIComponent(job.id)}?t=${Date.now()}`;
+        let previewHtml = '';
+        if (job.mediaKind === 'video') {
+          previewHtml = `<video controls playsinline class="result-video-preview" src="${streamUrl}"></video>`;
+        } else if (job.mediaKind === 'image') {
+          previewHtml = `<img class="result-img-preview" src="${streamUrl}" alt="Üretilen Çıktı" />`;
+        } else {
+          previewHtml = `<audio controls class="audio-player-el" src="${streamUrl}"></audio>`;
+        }
+
+        const extUpper = (job.outputExt || '').replace('.', '').toUpperCase();
+        containerEl.innerHTML = `
+          <div class="result-download-bar">
+            ${previewHtml}
+            <div class="download-buttons-row">
+              <div class="download-primary-group">
+                <button type="button" class="btn btn-download js-fb-dl">
+                  ⬇️ ${escapeHtml(extUpper)} Olarak İndir (${formatBytes(job.outputSize)})
+                </button>
+                <button type="button" class="btn btn-ghost btn-md js-fb-save ${state.supportsSavePicker ? '' : 'hidden'}">
+                  📂 Klasör Seçerek Kaydet
+                </button>
+              </div>
+              <span class="meta-chip chip-ready">✓ ${escapeHtml(job.outputName)}</span>
+            </div>
+          </div>
+        `;
+
+        containerEl.querySelector('.js-fb-dl').addEventListener('click', () => {
+          triggerJobDownload(job.id, job.outputName);
+        });
+        containerEl.querySelector('.js-fb-save').addEventListener('click', () => {
+          triggerSaveAsForJob(job.id, job.outputName, job.outputMime, job.outputExt);
+        });
+      },
+    };
+  }
+
+  // ==========================================================================
+  // SEKME 1: SES DÖNÜŞTÜRÜCÜ & MASTERING STÜDYOSU (CANVAS WAVEFORM DAHİL)
+  // ==========================================================================
+  function inspectMediaClientQuick(item) {
     return new Promise((resolve) => {
-      const url = item.localObjectUrl;
+      const isAudioOnly = item.file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|opus|aac|m4a)$/i.test(item.file.name);
+      if (isAudioOnly) {
+        const aud = document.createElement('audio');
+        aud.preload = 'metadata';
+        const done = () => resolve();
+        const t = setTimeout(done, 3500);
+        aud.onloadedmetadata = () => {
+          clearTimeout(t);
+          if (Number.isFinite(aud.duration) && aud.duration > 0) {
+            item.duration = aud.duration;
+            item.trimEnd = aud.duration;
+          }
+          done();
+        };
+        aud.onerror = () => {
+          clearTimeout(t);
+          done();
+        };
+        aud.src = item.localObjectUrl;
+        return;
+      }
+
       const video = document.createElement('video');
       video.preload = 'metadata';
       video.muted = true;
       video.playsInline = true;
-
       let settled = false;
       const finish = () => {
         if (settled) return;
         settled = true;
         resolve();
       };
-
-      const timeout = setTimeout(finish, 4500);
+      const timeout = setTimeout(finish, 4200);
 
       video.addEventListener('loadedmetadata', () => {
         if (Number.isFinite(video.duration) && video.duration > 0) {
@@ -240,8 +560,7 @@
             const scale = Math.min(1, 320 / video.videoWidth);
             canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
             canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
             item.thumbDataUrl = canvas.toDataURL('image/jpeg', 0.82);
           }
         } catch (_) {}
@@ -253,29 +572,172 @@
         clearTimeout(timeout);
         finish();
       });
-
-      video.src = url;
+      video.src = item.localObjectUrl;
     });
   }
 
-  // Dosya Ekleme Akışı
-  async function addFiles(fileList) {
+  // Gerçek Ses Dalga Formu (Waveform) Çıkarıcı & İnteraktif Kırpma Çizici
+  async function computeWaveformPeaks(file, barCount = 140) {
+    if (file.size > 180 * 1024 * 1024) {
+      return generateFallbackPeaks(barCount, file.name);
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      let decoded;
+      try {
+        decoded = await ctx.decodeAudioData(buf);
+      } finally {
+        ctx.close().catch(() => {});
+      }
+      const ch = decoded.getChannelData(0);
+      const step = Math.max(1, Math.floor(ch.length / barCount));
+      const peaks = new Float32Array(barCount);
+      let maxPeak = 0.01;
+      for (let i = 0; i < barCount; i++) {
+        let sum = 0;
+        const start = i * step;
+        const sampleStride = Math.max(1, Math.floor(step / 64));
+        let count = 0;
+        for (let j = start; j < start + step && j < ch.length; j += sampleStride) {
+          const v = Math.abs(ch[j]);
+          if (v > sum) sum = v;
+          count++;
+        }
+        peaks[i] = count > 0 ? sum : 0.1;
+        if (peaks[i] > maxPeak) maxPeak = peaks[i];
+      }
+      for (let i = 0; i < barCount; i++) {
+        peaks[i] = Math.max(0.08, peaks[i] / maxPeak);
+      }
+      return { peaks, duration: decoded.duration };
+    } catch (_) {
+      return { peaks: generateFallbackPeaks(barCount, file.name), duration: 0 };
+    }
+  }
+
+  function generateFallbackPeaks(barCount, seedStr) {
+    const peaks = new Float32Array(barCount);
+    let seed = 17;
+    for (let i = 0; i < seedStr.length; i++) seed = (seed * 31 + seedStr.charCodeAt(i)) % 9973;
+    for (let i = 0; i < barCount; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      peaks[i] = 0.2 + ((seed % 100) / 100) * 0.75;
+    }
+    return peaks;
+  }
+
+  function renderWaveformCanvas(item) {
+    if (!item.dom || !item.dom.waveCanvas) return;
+    const canvas = item.dom.waveCanvas;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const peaks = item.wavePeaks || generateFallbackPeaks(120, item.originalName);
+    const dur = Math.max(0.1, item.duration || 1);
+    const startRatio = Math.max(0, Math.min(1, item.trimStart / dur));
+    const endRatio = item.trimEnd > item.trimStart ? Math.max(0, Math.min(1, item.trimEnd / dur)) : 1;
+
+    const gradActive = ctx.createLinearGradient(0, 0, w, 0);
+    gradActive.addColorStop(0, '#38BDF8');
+    gradActive.addColorStop(0.5, '#A855F7');
+    gradActive.addColorStop(1, '#FF2E93');
+
+    const barGap = 2;
+    const barW = Math.max(2, (w - peaks.length * barGap) / peaks.length);
+
+    // Seçili bölge arka plan vurgusu
+    const sx = startRatio * w;
+    const ex = endRatio * w;
+    ctx.fillStyle = 'rgba(216, 27, 96, 0.12)';
+    ctx.fillRect(sx, 0, Math.max(2, ex - sx), h);
+
+    for (let i = 0; i < peaks.length; i++) {
+      const ratio = i / peaks.length;
+      const inRange = ratio >= startRatio && ratio <= endRatio;
+      const bh = Math.max(6, peaks[i] * (h - 14));
+      const x = i * (barW + barGap);
+      const y = (h - bh) / 2;
+
+      ctx.fillStyle = inRange ? gradActive : 'rgba(143, 126, 179, 0.26)';
+      ctx.beginPath();
+      ctx.roundRect(x, y, barW, bh, 2);
+      ctx.fill();
+    }
+
+    // Başlangıç & Bitiş Tutamaç Çizgileri
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(Math.max(0, sx - 1.5), 0, 3, h);
+    ctx.fillStyle = '#FF2E93';
+    ctx.fillRect(Math.min(w - 3, ex - 1.5), 0, 3, h);
+  }
+
+  function bindWaveformInteraction(item) {
+    const canvas = item.dom.waveCanvas;
+    let dragging = null; // 'start' | 'end'
+
+    const posToSec = (clientX) => {
+      const rect = canvas.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      return ratio * Math.max(0.1, item.duration || 0);
+    };
+
+    const updateHandle = (clientX) => {
+      if (!item.duration || item.duration <= 0) return;
+      const sec = posToSec(clientX);
+      const endCur = item.trimEnd > 0 ? item.trimEnd : item.duration;
+      if (!dragging) {
+        const distStart = Math.abs(sec - item.trimStart);
+        const distEnd = Math.abs(sec - endCur);
+        dragging = distStart <= distEnd ? 'start' : 'end';
+      }
+      if (dragging === 'start') {
+        item.trimStart = Math.max(0, Math.min(sec, endCur - 0.3));
+      } else {
+        item.trimEnd = Math.min(item.duration, Math.max(sec, item.trimStart + 0.3));
+      }
+      syncAudioCardStudioInputs(item);
+      updateAudioCardMetaUI(item);
+      renderWaveformCanvas(item);
+    };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = null;
+      canvas.setPointerCapture(e.pointerId);
+      updateHandle(e.clientX);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      updateHandle(e.clientX);
+    });
+    canvas.addEventListener('pointerup', () => {
+      dragging = null;
+    });
+  }
+
+  async function addFilesToAudioStudio(fileList) {
     const incoming = Array.from(fileList || []);
     if (incoming.length === 0) return;
 
-    const validFiles = incoming.filter((f) => {
+    const valid = incoming.filter((f) => {
       const ext = (f.name.split('.').pop() || '').toLowerCase();
-      const allowedExts = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', '3gp', 'mpeg', 'mpg', 'ts'];
-      return f.type.startsWith('video/') || allowedExts.includes(ext) || f.type === 'audio/mp4';
+      return (
+        f.type.startsWith('video/') ||
+        f.type.startsWith('audio/') ||
+        ['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4v', '3gp', 'mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'opus'].includes(ext)
+      );
     });
 
-    if (validFiles.length === 0) {
-      showToast('Lütfen geçerli bir MP4 veya video dosyası seçin.');
+    if (valid.length === 0) {
+      showToast('Lütfen geçerli bir video veya ses dosyası seçin.');
       return;
     }
 
-    const newItems = [];
-    for (const file of validFiles) {
+    const added = [];
+    for (const file of valid) {
       const baseName = sanitizeBaseName(file.name);
       const guessed = guessMetadataFromFilename(baseName);
       const item = {
@@ -286,7 +748,16 @@
         inputSize: file.size,
         outputSize: 0,
         duration: 0,
+        format: state.globalFormat,
         bitrate: state.globalBitrate,
+        preset: state.globalPreset,
+        denoise: 'off',
+        removeSilence: state.removeSilence,
+        speed: 1.0,
+        pitch: 0,
+        eqBass: 0,
+        eqMid: 0,
+        eqTreble: 0,
         sampleRate: 44100,
         channels: 2,
         trimStart: 0,
@@ -302,212 +773,223 @@
         coverTime: 1.0,
         customCoverFile: null,
         thumbDataUrl: '',
+        wavePeaks: null,
         localObjectUrl: URL.createObjectURL(file),
-        status: 'idle', // idle | converting | done | error
+        status: 'idle',
         progress: 0,
-        stage: 'Dönüştürmeye hazır',
+        stage: 'Hazır',
         error: null,
-        jobId: null,
-        clientBlob: null,
-        clientBlobUrl: null,
+        job: null,
         studioOpen: false,
         dom: null,
       };
-
-      state.items.push(item);
-      newItems.push(item);
-      const cardEl = createCardElement(item);
-      els.fileList.appendChild(cardEl);
+      state.audioItems.push(item);
+      added.push(item);
+      $('audioFileList').appendChild(createAudioCardElement(item));
     }
 
-    syncGlobalQueueUI();
+    syncAudioQueueUI();
 
-    // Arka planda küçük resim ve süre bilgilerini yakala
-    for (const item of newItems) {
-      inspectVideoFileClient(item).then(() => {
-        updateCardThumbAndDuration(item);
-        updateCardMetaUI(item);
-        syncStudioInputs(item);
+    for (const item of added) {
+      inspectMediaClientQuick(item).then(() => {
+        updateAudioCardThumb(item);
+        updateAudioCardMetaUI(item);
+        syncAudioCardStudioInputs(item);
       });
     }
   }
 
-  // Kart DOM Oluşturucu
-  function createCardElement(item) {
+  function createAudioCardElement(item) {
     const card = document.createElement('article');
     card.className = 'file-card';
-    card.id = `card_${item.id}`;
 
     card.innerHTML = `
       <div class="file-card-top">
         <div class="thumb-box">
           <span class="thumb-fallback">🎵</span>
-          <img class="thumb-img hidden" alt="Video önizleme" />
+          <img class="thumb-img hidden" alt="Kapak" />
           <span class="duration-chip hidden">00:00</span>
         </div>
 
         <div class="file-info">
-          <div class="filename-edit-row">
-            <div class="filename-input-wrap" title="İndirilecek MP3 dosyasının adını buradan değiştirebilirsiniz">
-              <input type="text" class="filename-input" aria-label="Çıktı MP3 dosya adı" />
-              <span class="ext-badge">.mp3</span>
-            </div>
+          <div class="filename-input-wrap" title="Çıktı dosya adını düzenleyin">
+            <input type="text" class="filename-input" aria-label="Çıktı dosya adı" />
+            <span class="ext-badge js-ext-badge">.${escapeHtml(item.format)}</span>
           </div>
-
           <div class="meta-chips"></div>
         </div>
 
         <div class="card-right-actions">
-          <button type="button" class="btn btn-ghost btn-sm js-studio-btn" title="Ses kırpma, ses yükseltme ve şarkı etiketlerini düzenle">
-            ✂️ Ayarlar &amp; Kırp
+          <button type="button" class="btn btn-ghost btn-sm js-studio-btn">
+            ✂️ Dalga, Efekt &amp; Mastering
           </button>
           <button type="button" class="btn btn-primary btn-sm js-convert-btn">
-            MP3'e Çevir
+            Dönüştür
           </button>
-          <button type="button" class="btn btn-subtle btn-sm js-remove-btn" title="Listeden Kaldır" aria-label="Dosyayı Kaldır">
-            ✕
-          </button>
+          <button type="button" class="btn btn-subtle btn-sm js-remove-btn" title="Kaldır">✕</button>
         </div>
       </div>
 
-      <!-- Gelişmiş Stüdyo Çekmecesi -->
+      <!-- Gelişmiş Ses Mastering & Dalga Formu Çekmecesi -->
       <div class="studio-drawer hidden js-studio-drawer">
-        <div class="studio-box">
+        <div class="studio-box" style="display:flex;flex-direction:column;gap:10px;">
           <h4 class="studio-title">
-            <span>🎬 Video Ön İzleme &amp; Ses Kırpma</span>
-            <button type="button" class="btn btn-ghost btn-sm js-grab-cover-btn" style="padding:4px 9px;font-size:0.73rem;">
+            <span>🌊 Ses Dalgası Kırpıcı &amp; Ön İzleme</span>
+            <button type="button" class="btn btn-ghost btn-sm js-grab-cover-btn" style="padding:3px 8px;font-size:0.72rem;">
               📸 Bu Kareyi Kapak Yap
             </button>
           </h4>
-          <video class="preview-video js-preview-video" controls preload="metadata"></video>
-          <div class="trim-inputs-row">
+
+          <div class="waveform-box">
+            <canvas class="waveform-canvas js-wave-canvas" width="540" height="78"></canvas>
+            <div class="waveform-hint">
+              <span>Sol çizgi (Mavi): Başlangıç</span>
+              <span>Fareyle sürükleyerek kırpın</span>
+              <span>Sağ çizgi (Pembe): Bitiş</span>
+            </div>
+          </div>
+
+          <video class="preview-video js-preview-media" controls preload="metadata" style="max-height:155px;border-radius:10px;background:#07030F;"></video>
+
+          <div class="three-col-fields">
             <div class="field-group">
               <label>Başlangıç (dk:sn)</label>
-              <div style="display:flex;gap:5px;">
+              <div class="inline-row">
                 <input type="text" class="studio-input js-trim-start" value="00:00" />
-                <button type="button" class="btn btn-ghost btn-sm js-set-start-btn" title="Videonun şu anki saniyesini başlangıç yap" style="padding:6px 8px;">📍</button>
+                <button type="button" class="btn btn-ghost btn-sm js-set-start" title="Şu anki konumu başlangıç yap">📍</button>
               </div>
             </div>
             <div class="field-group">
               <label>Bitiş (dk:sn)</label>
-              <div style="display:flex;gap:5px;">
+              <div class="inline-row">
                 <input type="text" class="studio-input js-trim-end" value="00:00" />
-                <button type="button" class="btn btn-ghost btn-sm js-set-end-btn" title="Videonun şu anki saniyesini bitiş yap" style="padding:6px 8px;">🏁</button>
+                <button type="button" class="btn btn-ghost btn-sm js-set-end" title="Şu anki konumu bitiş yap">🏁</button>
               </div>
             </div>
-            <button type="button" class="btn btn-subtle btn-sm js-reset-trim-btn" title="Kırpmayı Sıfırla">
-              Sıfırla
-            </button>
-          </div>
-        </div>
-
-        <div class="studio-box">
-          <h4 class="studio-title">
-            <span>🎛️ Ses Seviyesi, Efekt &amp; MP3 Etiketleri</span>
-          </h4>
-
-          <div class="field-group">
-            <label>Ses Güçlendirme (Volume: %50 – %200)</label>
-            <div class="slider-row">
-              <input type="range" min="50" max="200" step="5" value="100" class="js-vol-slider" />
-              <span class="slider-val js-vol-val">%100</span>
-            </div>
-          </div>
-
-          <div class="two-col-fields">
             <div class="field-group">
-              <label>Yumuşak Giriş (Fade In)</label>
-              <select class="studio-select js-fade-in">
-                <option value="0">Kapalı</option>
-                <option value="1">1 Saniye</option>
-                <option value="2">2 Saniye</option>
-                <option value="3">3 Saniye</option>
-                <option value="5">5 Saniye</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label>Yumuşak Çıkış (Fade Out)</label>
-              <select class="studio-select js-fade-out">
-                <option value="0">Kapalı</option>
-                <option value="1">1 Saniye</option>
-                <option value="2">2 Saniye</option>
-                <option value="3">3 Saniye</option>
-                <option value="5">5 Saniye</option>
-              </select>
+              <label>Kırpma</label>
+              <button type="button" class="btn btn-subtle btn-sm js-reset-trim" style="width:100%;">Sıfırla</button>
             </div>
           </div>
 
           <div class="two-col-fields">
             <div class="field-group">
               <label>Şarkı / Kayıt Adı (ID3)</label>
-              <input type="text" class="studio-input js-tag-title" placeholder="Şarkı adı" />
+              <input type="text" class="studio-input js-tag-title" />
             </div>
             <div class="field-group">
-              <label>Sanatçı / Konuşmacı</label>
-              <input type="text" class="studio-input js-tag-artist" placeholder="Sanatçı adı" />
+              <label>Sanatçı / Kanal</label>
+              <input type="text" class="studio-input js-tag-artist" />
             </div>
           </div>
+        </div>
+
+        <div class="studio-box" style="display:flex;flex-direction:column;gap:9px;">
+          <h4 class="studio-title">🎛️ AI Gürültü Silme, Pitch, 3-Band EQ &amp; Efekt</h4>
 
           <div class="two-col-fields">
             <div class="field-group">
-              <label>Kanal &amp; Örnekleme</label>
-              <select class="studio-select js-channel-rate">
-                <option value="2_44100">Stereo • 44.1 kHz (CD)</option>
-                <option value="2_48000">Stereo • 48 kHz (Stüdyo)</option>
-                <option value="1_44100">Mono • 44.1 kHz (Konuşma)</option>
+              <label>Stüdyo Efekti</label>
+              <select class="studio-select js-preset-sel">
+                <option value="clean">✨ Orijinal Temiz</option>
+                <option value="podcast">🎙️ Podcast &amp; Seslendirme</option>
+                <option value="bass_boost">🔊 Bas Güçlendirici</option>
+                <option value="slowed_reverb">🌙 Slowed + Reverb</option>
+                <option value="nightcore">⚡ Nightcore</option>
+                <option value="surround_8d">🎧 8D Surround</option>
+                <option value="vocal_cut">🎤 Vokal Kısıcı (Karaoke)</option>
+                <option value="lofi">📻 Lo-Fi Radyo</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>AI Dip Gürültü Temizleme (Denoise)</label>
+              <select class="studio-select js-denoise-sel">
+                <option value="off" selected>Kapalı</option>
+                <option value="light">Hafif Temizlik (-10 dB)</option>
+                <option value="medium">Orta Stüdyo Temizlik (-18 dB)</option>
+                <option value="strong">Güçlü Gürültü Silme (-28 dB)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="three-col-fields">
+            <div class="field-group">
+              <label>Ses Gücü: <span class="js-vol-lbl">%100</span></label>
+              <input type="range" min="30" max="300" step="5" value="100" class="js-vol-rng" />
+            </div>
+            <div class="field-group">
+              <label>Hız: <span class="js-spd-lbl">1.00x</span></label>
+              <input type="range" min="0.5" max="2.0" step="0.05" value="1" class="js-spd-rng" />
+            </div>
+            <div class="field-group">
+              <label>Ton (Pitch): <span class="js-pit-lbl">0 st</span></label>
+              <input type="range" min="-12" max="12" step="1" value="0" class="js-pit-rng" />
+            </div>
+          </div>
+
+          <div class="three-col-fields">
+            <div class="field-group">
+              <label>EQ Bas: <span class="js-bas-lbl">0 dB</span></label>
+              <input type="range" min="-12" max="12" step="1" value="0" class="js-bas-rng" />
+            </div>
+            <div class="field-group">
+              <label>EQ Mid: <span class="js-mid-lbl">0 dB</span></label>
+              <input type="range" min="-12" max="12" step="1" value="0" class="js-mid-rng" />
+            </div>
+            <div class="field-group">
+              <label>EQ Tiz: <span class="js-trb-lbl">0 dB</span></label>
+              <input type="range" min="-12" max="12" step="1" value="0" class="js-trb-rng" />
+            </div>
+          </div>
+
+          <div class="three-col-fields">
+            <div class="field-group">
+              <label>Fade In (Giriş)</label>
+              <select class="studio-select js-fade-in">
+                <option value="0">Kapalı</option>
+                <option value="1">1 sn</option>
+                <option value="2">2 sn</option>
+                <option value="4">4 sn</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>Fade Out (Çıkış)</label>
+              <select class="studio-select js-fade-out">
+                <option value="0">Kapalı</option>
+                <option value="1">1 sn</option>
+                <option value="2">2 sn</option>
+                <option value="4">4 sn</option>
               </select>
             </div>
             <div class="field-group">
               <label>Özel Kapak Görseli</label>
-              <input type="file" accept="image/*" class="js-custom-cover-input" hidden />
-              <button type="button" class="btn btn-ghost btn-sm js-pick-cover-btn" style="width:100%;">
-                🖼️ Görsel Seç
-              </button>
+              <input type="file" accept="image/*" class="js-cover-inp" hidden />
+              <button type="button" class="btn btn-ghost btn-sm js-cover-btn" style="width:100%;">🖼️ Kapak Seç</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Canlı Dönüşüm İlerleme Çubuğu -->
       <div class="progress-area hidden js-progress-area">
         <div class="progress-meta">
           <span class="js-progress-stage">Hazırlanıyor...</span>
           <span class="progress-pct js-progress-pct">%0</span>
         </div>
-        <div class="progress-track">
-          <div class="progress-fill js-progress-fill"></div>
-        </div>
+        <div class="progress-track"><div class="progress-fill js-progress-fill"></div></div>
       </div>
 
-      <!-- Hata Mesajı -->
       <div class="error-banner hidden js-error-banner"></div>
 
-      <!-- Dönüşüm Tamamlandığında Açılan Konforlu İndirme & Ön Dinleme Barı -->
       <div class="result-download-bar hidden js-result-bar">
-        <div class="audio-preview-row">
-          <span class="audio-preview-label">🎧 Ön Dinleme:</span>
-          <audio controls preload="metadata" class="audio-player-el js-audio-player"></audio>
-        </div>
-
+        <audio controls preload="metadata" class="audio-player-el js-audio-player"></audio>
         <div class="download-buttons-row">
           <div class="download-primary-group">
-            <button type="button" class="btn btn-download js-download-btn">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <span class="js-download-btn-text">MP3 Olarak İndir</span>
-            </button>
-
-            <button type="button" class="btn btn-ghost btn-md js-save-as-btn ${state.supportsSavePicker ? '' : 'hidden'}" title="İstediğiniz klasörü (Masaüstü, Müzikler vb.) seçerek kaydedin">
+            <button type="button" class="btn btn-download js-dl-btn">⬇️ İndir</button>
+            <button type="button" class="btn btn-ghost btn-md js-save-btn ${state.supportsSavePicker ? '' : 'hidden'}">
               📂 Klasör Seçerek Kaydet
             </button>
           </div>
-
-          <button type="button" class="btn btn-ghost btn-sm js-reconvert-btn" title="Ayarları değiştirip tekrar MP3 üret">
-            🔄 Yeniden Dönüştür
-          </button>
+          <button type="button" class="btn btn-ghost btn-sm js-reconvert-btn">🔄 Yeniden İşle</button>
         </div>
       </div>
     `;
@@ -518,27 +1000,40 @@
       thumbFallback: card.querySelector('.thumb-fallback'),
       durationChip: card.querySelector('.duration-chip'),
       filenameInput: card.querySelector('.filename-input'),
+      extBadge: card.querySelector('.js-ext-badge'),
       metaChips: card.querySelector('.meta-chips'),
       studioBtn: card.querySelector('.js-studio-btn'),
       convertBtn: card.querySelector('.js-convert-btn'),
       removeBtn: card.querySelector('.js-remove-btn'),
       studioDrawer: card.querySelector('.js-studio-drawer'),
-      previewVideo: card.querySelector('.js-preview-video'),
+      waveCanvas: card.querySelector('.js-wave-canvas'),
+      previewMedia: card.querySelector('.js-preview-media'),
       grabCoverBtn: card.querySelector('.js-grab-cover-btn'),
       trimStartInput: card.querySelector('.js-trim-start'),
       trimEndInput: card.querySelector('.js-trim-end'),
-      setStartBtn: card.querySelector('.js-set-start-btn'),
-      setEndBtn: card.querySelector('.js-set-end-btn'),
-      resetTrimBtn: card.querySelector('.js-reset-trim-btn'),
-      volSlider: card.querySelector('.js-vol-slider'),
-      volVal: card.querySelector('.js-vol-val'),
-      fadeInSelect: card.querySelector('.js-fade-in'),
-      fadeOutSelect: card.querySelector('.js-fade-out'),
+      setStartBtn: card.querySelector('.js-set-start'),
+      setEndBtn: card.querySelector('.js-set-end'),
+      resetTrimBtn: card.querySelector('.js-reset-trim'),
       tagTitle: card.querySelector('.js-tag-title'),
       tagArtist: card.querySelector('.js-tag-artist'),
-      channelRateSelect: card.querySelector('.js-channel-rate'),
-      customCoverInput: card.querySelector('.js-custom-cover-input'),
-      pickCoverBtn: card.querySelector('.js-pick-cover-btn'),
+      presetSel: card.querySelector('.js-preset-sel'),
+      denoiseSel: card.querySelector('.js-denoise-sel'),
+      volRng: card.querySelector('.js-vol-rng'),
+      volLbl: card.querySelector('.js-vol-lbl'),
+      spdRng: card.querySelector('.js-spd-rng'),
+      spdLbl: card.querySelector('.js-spd-lbl'),
+      pitRng: card.querySelector('.js-pit-rng'),
+      pitLbl: card.querySelector('.js-pit-lbl'),
+      basRng: card.querySelector('.js-bas-rng'),
+      basLbl: card.querySelector('.js-bas-lbl'),
+      midRng: card.querySelector('.js-mid-rng'),
+      midLbl: card.querySelector('.js-mid-lbl'),
+      trbRng: card.querySelector('.js-trb-rng'),
+      trbLbl: card.querySelector('.js-trb-lbl'),
+      fadeInSel: card.querySelector('.js-fade-in'),
+      fadeOutSel: card.querySelector('.js-fade-out'),
+      coverInp: card.querySelector('.js-cover-inp'),
+      coverBtn: card.querySelector('.js-cover-btn'),
       progressArea: card.querySelector('.js-progress-area'),
       progressStage: card.querySelector('.js-progress-stage'),
       progressPct: card.querySelector('.js-progress-pct'),
@@ -546,226 +1041,270 @@
       errorBanner: card.querySelector('.js-error-banner'),
       resultBar: card.querySelector('.js-result-bar'),
       audioPlayer: card.querySelector('.js-audio-player'),
-      downloadBtn: card.querySelector('.js-download-btn'),
-      downloadBtnText: card.querySelector('.js-download-btn-text'),
-      saveAsBtn: card.querySelector('.js-save-as-btn'),
+      dlBtn: card.querySelector('.js-dl-btn'),
+      saveBtn: card.querySelector('.js-save-btn'),
       reconvertBtn: card.querySelector('.js-reconvert-btn'),
     };
     item.dom = dom;
 
-    // Başlangıç Değerleri
     dom.filenameInput.value = item.outputBaseName;
     dom.tagTitle.value = item.title;
     dom.tagArtist.value = item.artist;
-    updateCardMetaUI(item);
+    dom.presetSel.value = item.preset;
+    updateAudioCardMetaUI(item);
+    bindWaveformInteraction(item);
 
-    // Olay Dinleyicileri
     dom.filenameInput.addEventListener('input', () => {
       item.outputBaseName = sanitizeBaseName(dom.filenameInput.value);
     });
-
     dom.filenameInput.addEventListener('blur', () => {
       dom.filenameInput.value = item.outputBaseName;
     });
 
-    dom.studioBtn.addEventListener('click', () => {
+    dom.studioBtn.addEventListener('click', async () => {
       item.studioOpen = !item.studioOpen;
       dom.studioDrawer.classList.toggle('hidden', !item.studioOpen);
-      if (item.studioOpen && !dom.previewVideo.src) {
-        dom.previewVideo.src = item.localObjectUrl;
+      if (item.studioOpen) {
+        if (!dom.previewMedia.src) dom.previewMedia.src = item.localObjectUrl;
+        if (!item.wavePeaks) {
+          const res = await computeWaveformPeaks(item.file, 130);
+          item.wavePeaks = res.peaks;
+          if (!item.duration && res.duration > 0) {
+            item.duration = res.duration;
+            item.trimEnd = res.duration;
+            syncAudioCardStudioInputs(item);
+          }
+        }
+        renderWaveformCanvas(item);
       }
     });
 
     dom.grabCoverBtn.addEventListener('click', () => {
-      const v = dom.previewVideo;
-      if (!v || v.readyState < 2 || v.videoWidth === 0) {
-        showToast('Önce videoyu oynatıp istediğiniz karede duraklatın.');
+      const v = dom.previewMedia;
+      if (!v || !v.videoWidth) {
+        showToast('Bu dosyada video karesi yok; "Kapak Seç" ile görsel yükleyebilirsiniz.');
         return;
       }
       item.coverTime = v.currentTime;
       item.customCoverFile = null;
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 360 / v.videoWidth);
-      canvas.width = Math.max(1, Math.round(v.videoWidth * scale));
-      canvas.height = Math.max(1, Math.round(v.videoHeight * scale));
-      canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
-      item.thumbDataUrl = canvas.toDataURL('image/jpeg', 0.85);
-      updateCardThumbAndDuration(item);
-      showToast(`Kapak karesi ${formatTime(v.currentTime)} anına ayarlandı.`);
+      const c = document.createElement('canvas');
+      const sc = Math.min(1, 360 / v.videoWidth);
+      c.width = Math.max(1, Math.round(v.videoWidth * sc));
+      c.height = Math.max(1, Math.round(v.videoHeight * sc));
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      item.thumbDataUrl = c.toDataURL('image/jpeg', 0.85);
+      updateAudioCardThumb(item);
+      showToast(`Kapak karesi ${formatTime(v.currentTime)} saniyesine ayarlandı.`);
     });
 
     dom.setStartBtn.addEventListener('click', () => {
-      const cur = dom.previewVideo.currentTime || 0;
-      item.trimStart = Math.max(0, Math.min(cur, (item.trimEnd || item.duration || cur) - 0.2));
-      dom.trimStartInput.value = formatTime(item.trimStart);
-      updateCardMetaUI(item);
+      const cur = dom.previewMedia.currentTime || 0;
+      const endLim = item.trimEnd > 0 ? item.trimEnd : item.duration || cur + 1;
+      item.trimStart = Math.max(0, Math.min(cur, endLim - 0.3));
+      syncAudioCardStudioInputs(item);
+      updateAudioCardMetaUI(item);
+      renderWaveformCanvas(item);
     });
 
     dom.setEndBtn.addEventListener('click', () => {
-      const cur = dom.previewVideo.currentTime || item.duration || 0;
-      if (cur > item.trimStart + 0.2) {
+      const cur = dom.previewMedia.currentTime || item.duration || 0;
+      if (cur > item.trimStart + 0.3) {
         item.trimEnd = cur;
-        dom.trimEndInput.value = formatTime(item.trimEnd);
-        updateCardMetaUI(item);
+        syncAudioCardStudioInputs(item);
+        updateAudioCardMetaUI(item);
+        renderWaveformCanvas(item);
       }
     });
 
     dom.trimStartInput.addEventListener('change', () => {
-      const parsed = parseTimeInput(dom.trimStartInput.value);
-      const maxEnd = item.trimEnd > 0 ? item.trimEnd : item.duration;
-      item.trimStart = maxEnd > 0 ? Math.min(parsed, Math.max(0, maxEnd - 0.5)) : parsed;
-      dom.trimStartInput.value = formatTime(item.trimStart);
-      updateCardMetaUI(item);
+      const p = parseTimeInput(dom.trimStartInput.value);
+      const endLim = item.trimEnd > 0 ? item.trimEnd : item.duration;
+      item.trimStart = endLim > 0 ? Math.min(p, Math.max(0, endLim - 0.3)) : p;
+      syncAudioCardStudioInputs(item);
+      updateAudioCardMetaUI(item);
+      renderWaveformCanvas(item);
     });
 
     dom.trimEndInput.addEventListener('change', () => {
-      const parsed = parseTimeInput(dom.trimEndInput.value);
-      const maxDur = item.duration > 0 ? item.duration : parsed;
-      item.trimEnd = Math.max(item.trimStart + 0.5, Math.min(parsed || maxDur, maxDur));
-      dom.trimEndInput.value = formatTime(item.trimEnd);
-      updateCardMetaUI(item);
+      const p = parseTimeInput(dom.trimEndInput.value);
+      const maxD = item.duration > 0 ? item.duration : p;
+      item.trimEnd = Math.max(item.trimStart + 0.3, Math.min(p || maxD, maxD));
+      syncAudioCardStudioInputs(item);
+      updateAudioCardMetaUI(item);
+      renderWaveformCanvas(item);
     });
 
     dom.resetTrimBtn.addEventListener('click', () => {
       item.trimStart = 0;
       item.trimEnd = item.duration || 0;
-      syncStudioInputs(item);
-      updateCardMetaUI(item);
+      syncAudioCardStudioInputs(item);
+      updateAudioCardMetaUI(item);
+      renderWaveformCanvas(item);
     });
 
-    dom.volSlider.addEventListener('input', () => {
-      item.volume = Number(dom.volSlider.value) || 100;
-      dom.volVal.textContent = `%${item.volume}`;
-      updateCardMetaUI(item);
+    dom.tagTitle.addEventListener('input', () => (item.title = dom.tagTitle.value));
+    dom.tagArtist.addEventListener('input', () => (item.artist = dom.tagArtist.value));
+    dom.presetSel.addEventListener('change', () => {
+      item.preset = dom.presetSel.value;
+      updateAudioCardMetaUI(item);
+    });
+    dom.denoiseSel.addEventListener('change', () => {
+      item.denoise = dom.denoiseSel.value;
+      updateAudioCardMetaUI(item);
     });
 
-    dom.fadeInSelect.addEventListener('change', () => {
-      item.fadeIn = Number(dom.fadeInSelect.value) || 0;
+    dom.volRng.addEventListener('input', () => {
+      item.volume = Number(dom.volRng.value);
+      dom.volLbl.textContent = `%${item.volume}`;
+      updateAudioCardMetaUI(item);
     });
-
-    dom.fadeOutSelect.addEventListener('change', () => {
-      item.fadeOut = Number(dom.fadeOutSelect.value) || 0;
+    dom.spdRng.addEventListener('input', () => {
+      item.speed = Number(dom.spdRng.value);
+      dom.spdLbl.textContent = `${item.speed.toFixed(2)}x`;
+      updateAudioCardMetaUI(item);
     });
-
-    dom.tagTitle.addEventListener('input', () => {
-      item.title = dom.tagTitle.value;
+    dom.pitRng.addEventListener('input', () => {
+      item.pitch = Number(dom.pitRng.value);
+      dom.pitLbl.textContent = `${item.pitch > 0 ? '+' : ''}${item.pitch} st`;
+      updateAudioCardMetaUI(item);
     });
-
-    dom.tagArtist.addEventListener('input', () => {
-      item.artist = dom.tagArtist.value;
+    dom.basRng.addEventListener('input', () => {
+      item.eqBass = Number(dom.basRng.value);
+      dom.basLbl.textContent = `${item.eqBass > 0 ? '+' : ''}${item.eqBass} dB`;
     });
-
-    dom.channelRateSelect.addEventListener('change', () => {
-      const [ch, sr] = dom.channelRateSelect.value.split('_').map(Number);
-      item.channels = ch || 2;
-      item.sampleRate = sr || 44100;
+    dom.midRng.addEventListener('input', () => {
+      item.eqMid = Number(dom.midRng.value);
+      dom.midLbl.textContent = `${item.eqMid > 0 ? '+' : ''}${item.eqMid} dB`;
     });
-
-    dom.pickCoverBtn.addEventListener('click', () => {
-      dom.customCoverInput.click();
+    dom.trbRng.addEventListener('input', () => {
+      item.eqTreble = Number(dom.trbRng.value);
+      dom.trbLbl.textContent = `${item.eqTreble > 0 ? '+' : ''}${item.eqTreble} dB`;
     });
+    dom.fadeInSel.addEventListener('change', () => (item.fadeIn = Number(dom.fadeInSel.value)));
+    dom.fadeOutSel.addEventListener('change', () => (item.fadeOut = Number(dom.fadeOutSel.value)));
 
-    dom.customCoverInput.addEventListener('change', () => {
-      const f = dom.customCoverInput.files && dom.customCoverInput.files[0];
+    dom.coverBtn.addEventListener('click', () => dom.coverInp.click());
+    dom.coverInp.addEventListener('change', () => {
+      const f = dom.coverInp.files && dom.coverInp.files[0];
       if (!f) return;
       item.customCoverFile = f;
-      const reader = new FileReader();
-      reader.onload = () => {
-        item.thumbDataUrl = String(reader.result || '');
-        updateCardThumbAndDuration(item);
-        showToast('Özel kapak görseli seçildi.');
+      const r = new FileReader();
+      r.onload = () => {
+        item.thumbDataUrl = String(r.result || '');
+        updateAudioCardThumb(item);
+        showToast('Özel kapak görseli eklendi.');
       };
-      reader.readAsDataURL(f);
+      r.readAsDataURL(f);
     });
 
-    dom.convertBtn.addEventListener('click', () => {
-      convertSingleItem(item);
-    });
-
+    dom.convertBtn.addEventListener('click', () => processAudioItem(item));
     dom.reconvertBtn.addEventListener('click', () => {
       dom.audioPlayer.pause();
-      convertSingleItem(item);
+      processAudioItem(item);
     });
 
-    dom.downloadBtn.addEventListener('click', () => {
-      triggerDirectDownload(item);
+    dom.dlBtn.addEventListener('click', () => {
+      if (!item.job) return;
+      const fn = `${sanitizeBaseName(dom.filenameInput.value)}.${item.format}`;
+      triggerJobDownload(item.job.id, fn);
     });
 
-    dom.saveAsBtn.addEventListener('click', () => {
-      triggerSaveAsPicker(item);
+    dom.saveBtn.addEventListener('click', () => {
+      if (!item.job) return;
+      const fn = `${sanitizeBaseName(dom.filenameInput.value)}.${item.format}`;
+      triggerSaveAsForJob(item.job.id, fn, item.job.outputMime, item.job.outputExt);
     });
 
     dom.removeBtn.addEventListener('click', () => {
-      removeItem(item.id);
+      const idx = state.audioItems.findIndex((x) => x.id === item.id);
+      if (idx !== -1) state.audioItems.splice(idx, 1);
+      if (item.localObjectUrl) URL.revokeObjectURL(item.localObjectUrl);
+      card.remove();
+      syncAudioQueueUI();
     });
 
     return card;
   }
 
-  function syncStudioInputs(item) {
+  function syncAudioCardStudioInputs(item) {
     if (!item.dom) return;
     item.dom.trimStartInput.value = formatTime(item.trimStart);
     item.dom.trimEndInput.value = formatTime(item.trimEnd || item.duration || 0);
+    item.dom.presetSel.value = item.preset;
   }
 
-  function updateCardThumbAndDuration(item) {
+  function updateAudioCardThumb(item) {
     if (!item.dom) return;
-    const { thumbImg, thumbFallback, durationChip } = item.dom;
     if (item.thumbDataUrl) {
-      thumbImg.src = item.thumbDataUrl;
-      thumbImg.classList.remove('hidden');
-      thumbFallback.classList.add('hidden');
+      item.dom.thumbImg.src = item.thumbDataUrl;
+      item.dom.thumbImg.classList.remove('hidden');
+      item.dom.thumbFallback.classList.add('hidden');
     }
     if (item.duration > 0) {
-      durationChip.textContent = formatTime(item.duration);
-      durationChip.classList.remove('hidden');
+      item.dom.durationChip.textContent = formatTime(item.duration);
+      item.dom.durationChip.classList.remove('hidden');
     }
   }
 
-  function updateCardMetaUI(item) {
+  const PRESET_NAMES = {
+    clean: 'Temiz',
+    podcast: '🎙️ Podcast',
+    bass_boost: '🔊 Bass Boost',
+    slowed_reverb: '🌙 Slowed+Reverb',
+    nightcore: '⚡ Nightcore',
+    surround_8d: '🎧 8D Ses',
+    vocal_cut: '🎤 Vokal Kısıcı',
+    lofi: '📻 Lo-Fi',
+  };
+
+  function updateAudioCardMetaUI(item) {
     if (!item.dom) return;
+    item.dom.extBadge.textContent = `.${item.format}`;
     const chips = [];
     chips.push(`<span class="meta-chip">📦 ${formatBytes(item.inputSize)}</span>`);
-    chips.push(`<span class="meta-chip">🎧 ${item.bitrate} kbps</span>`);
+    const fmtLabel =
+      item.format === 'wav' || item.format === 'flac'
+        ? `${item.format.toUpperCase()} Kayıpsız`
+        : `${item.format.toUpperCase()} • ${item.bitrate}k`;
+    chips.push(`<span class="meta-chip">🎧 ${fmtLabel}</span>`);
 
-    const isTrimmed =
-      item.trimStart > 0.2 ||
-      (item.duration > 0 && item.trimEnd > 0 && item.trimEnd < item.duration - 0.4);
-    if (isTrimmed) {
-      chips.push(
-        `<span class="meta-chip chip-trim">✂️ ${formatTime(item.trimStart)} – ${formatTime(item.trimEnd)}</span>`
-      );
+    if (item.preset !== 'clean') {
+      chips.push(`<span class="meta-chip">${PRESET_NAMES[item.preset] || item.preset}</span>`);
     }
-
-    if (item.volume !== 100) {
-      chips.push(`<span class="meta-chip">🔊 %${item.volume}</span>`);
+    if (item.denoise !== 'off') {
+      chips.push(`<span class="meta-chip">🛡️ AI Gürültü Sil</span>`);
     }
-
+    if (item.trimStart > 0.2 || (item.duration > 0 && item.trimEnd > 0 && item.trimEnd < item.duration - 0.4)) {
+      chips.push(`<span class="meta-chip">✂️ ${formatTime(item.trimStart)}–${formatTime(item.trimEnd)}</span>`);
+    }
+    if (item.pitch !== 0) {
+      chips.push(`<span class="meta-chip">🎼 ${item.pitch > 0 ? '+' : ''}${item.pitch} st</span>`);
+    }
+    if (Math.abs(item.speed - 1) >= 0.02) {
+      chips.push(`<span class="meta-chip">⏩ ${item.speed.toFixed(2)}x</span>`);
+    }
     if (item.status === 'done' && item.outputSize > 0) {
-      chips.push(`<span class="meta-chip chip-ready">✓ MP3 Hazır (${formatBytes(item.outputSize)})</span>`);
+      chips.push(`<span class="meta-chip chip-ready">✓ Hazır (${formatBytes(item.outputSize)})</span>`);
     }
-
     item.dom.metaChips.innerHTML = chips.join('');
   }
 
-  function updateCardStatusUI(item) {
+  function updateAudioCardStatusUI(item) {
     if (!item.dom) return;
     const d = item.dom;
-
     d.card.classList.toggle('status-done', item.status === 'done');
-    d.card.classList.toggle('status-error', item.status === 'error');
+    const busy = item.status === 'converting';
 
-    const isConverting = item.status === 'converting';
-    d.progressArea.classList.toggle('hidden', !isConverting);
-    if (isConverting) {
-      d.progressStage.textContent = item.stage || 'Dönüştürülüyor...';
+    d.progressArea.classList.toggle('hidden', !busy);
+    if (busy) {
+      d.progressStage.textContent = item.stage;
       d.progressPct.textContent = `%${Math.round(item.progress)}`;
-      d.progressFill.style.width = `${Math.min(100, Math.max(2, item.progress))}%`;
+      d.progressFill.style.width = `${Math.min(100, Math.max(3, item.progress))}%`;
     }
 
     d.convertBtn.classList.toggle('hidden', item.status === 'done');
-    d.convertBtn.disabled = isConverting;
-    d.convertBtn.textContent = isConverting ? 'Dönüştürülüyor...' : "MP3'e Çevir";
+    d.convertBtn.disabled = busy;
+    d.convertBtn.textContent = busy ? 'İşleniyor...' : `${item.format.toUpperCase()}'e Çevir`;
 
     if (item.status === 'error' && item.error) {
       d.errorBanner.textContent = `⚠️ ${item.error}`;
@@ -774,500 +1313,910 @@
       d.errorBanner.classList.add('hidden');
     }
 
-    if (item.status === 'done') {
+    if (item.status === 'done' && item.job) {
       d.resultBar.classList.remove('hidden');
-      const sizeStr = item.outputSize > 0 ? ` (${formatBytes(item.outputSize)})` : '';
-      d.downloadBtnText.textContent = `MP3 Olarak İndir${sizeStr}`;
-
-      const streamSrc = item.jobId
-        ? `/api/stream/${encodeURIComponent(item.jobId)}`
-        : item.clientBlobUrl || '';
-      if (streamSrc && d.audioPlayer.getAttribute('data-src') !== streamSrc) {
-        d.audioPlayer.setAttribute('data-src', streamSrc);
-        d.audioPlayer.src = streamSrc;
+      d.dlBtn.textContent = `⬇️ ${item.format.toUpperCase()} Olarak İndir (${formatBytes(item.outputSize)})`;
+      const streamUrl = `/api/stream/${encodeURIComponent(item.job.id)}?t=${item.job.completedAt || 1}`;
+      if (d.audioPlayer.getAttribute('data-src') !== streamUrl) {
+        d.audioPlayer.setAttribute('data-src', streamUrl);
+        d.audioPlayer.src = streamUrl;
       }
     } else {
       d.resultBar.classList.add('hidden');
     }
 
-    updateCardMetaUI(item);
-    syncGlobalQueueUI();
+    updateAudioCardMetaUI(item);
+    syncAudioQueueUI();
   }
 
-  function syncGlobalQueueUI() {
-    const total = state.items.length;
-    const doneCount = state.items.filter((i) => i.status === 'done').length;
-    const convertingCount = state.items.filter((i) => i.status === 'converting').length;
-    const pendingCount = state.items.filter((i) => i.status === 'idle' || i.status === 'error').length;
+  function syncAudioQueueUI() {
+    const total = state.audioItems.length;
+    const done = state.audioItems.filter((x) => x.status === 'done').length;
+    const busy = state.audioItems.filter((x) => x.status === 'converting').length;
+    const pending = state.audioItems.filter((x) => x.status === 'idle' || x.status === 'error').length;
 
-    els.queueHeader.classList.toggle('hidden', total === 0);
-    els.dropZone.classList.toggle('compact', total > 0);
-    els.queueCountBadge.textContent = `${total} Dosya`;
+    $('audioQueueHeader').classList.toggle('hidden', total === 0);
+    $('audioDropZone').classList.toggle('compact', total > 0);
+    $('audioQueueCount').textContent = `${total} Dosya`;
+    $('audioQueueStatus').textContent =
+      busy > 0 ? `${busy} dosya işleniyor...` : done === total && total > 0 ? 'Tüm dosyalar indirmeye hazır!' : `${done} hazır, ${pending} bekliyor`;
 
-    if (convertingCount > 0) {
-      els.queueStatusSummary.textContent = `${convertingCount} dosya dönüştürülüyor...`;
-    } else if (doneCount === total && total > 0) {
-      els.queueStatusSummary.textContent = `Tüm dosyalar (${doneCount}) MP3 olarak indirmeye hazır!`;
-    } else if (doneCount > 0) {
-      els.queueStatusSummary.textContent = `${doneCount} hazır, ${pendingCount} bekliyor`;
-    } else {
-      els.queueStatusSummary.textContent = 'Dönüştürmeye hazır';
-    }
-
-    els.convertAllBtn.disabled = convertingCount > 0 || pendingCount === 0;
-    els.convertAllBtnText.textContent =
-      pendingCount > 1 ? `Tümünü MP3'e Dönüştür (${pendingCount})` : "MP3'e Dönüştür";
-
-    // 2 veya daha fazla dosya hazır olduğunda Toplu ZIP İndirme butonunu göster
-    const zipReadyCount = state.items.filter((i) => i.status === 'done' && i.jobId).length;
-    els.downloadZipBtn.classList.toggle('hidden', zipReadyCount < 2);
+    $('audioConvertAllBtn').disabled = busy > 0 || pending === 0;
+    $('audioConvertAllText').textContent = pending > 1 ? `Tümünü İşle & Dönüştür (${pending})` : 'İşle & Dönüştür';
+    $('audioDownloadZipBtn').classList.toggle('hidden', done < 2);
   }
 
-  function removeItem(id) {
-    const idx = state.items.findIndex((i) => i.id === id);
-    if (idx === -1) return;
-    const [removed] = state.items.splice(idx, 1);
-    if (removed.localObjectUrl) URL.revokeObjectURL(removed.localObjectUrl);
-    if (removed.clientBlobUrl) URL.revokeObjectURL(removed.clientBlobUrl);
-    if (removed.dom && removed.dom.card) removed.dom.card.remove();
-    syncGlobalQueueUI();
-  }
-
-  // Sunucu FFmpeg Motoru ile Dönüştürme
-  async function convertViaServer(item) {
-    let coverToken = '';
-    if (item.customCoverFile) {
-      item.stage = 'Özel kapak görseli yükleniyor...';
-      item.progress = 3;
-      updateCardStatusUI(item);
-
-      const tokenCandidate = uid();
-      const covRes = await fetch(`/api/cover/${tokenCandidate}`, {
-        method: 'POST',
-        body: item.customCoverFile,
-      });
-      if (covRes.ok) {
-        coverToken = tokenCandidate;
-      }
-    }
-
-    const options = {
-      originalName: item.originalName,
-      outputName: `${item.outputBaseName}.mp3`,
-      bitrate: item.bitrate,
-      sampleRate: item.sampleRate,
-      channels: item.channels,
-      trimStart: item.trimStart,
-      trimEnd:
-        item.duration > 0 && item.trimEnd > 0 && item.trimEnd < item.duration - 0.15
-          ? item.trimEnd
-          : 0,
-      volume: item.volume,
-      normalize: item.normalize,
-      fadeIn: item.fadeIn,
-      fadeOut: item.fadeOut,
-      title: item.title,
-      artist: item.artist,
-      album: item.album,
-      embedCover: item.embedCover,
-      extractCover: item.embedCover && !coverToken,
-      coverTime: item.coverTime,
-      coverToken,
-    };
-
-    // XMLHttpRequest ile gerçek yükleme ilerlemesini (Upload Progress) göster
-    const uploadResult = await new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/convert', true);
-      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-      xhr.setRequestHeader('X-Pi-Options', encodeURIComponent(JSON.stringify(options)));
-
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && ev.total > 0) {
-          const uploadPct = Math.round((ev.loaded / ev.total) * 14);
-          item.progress = Math.max(2, uploadPct);
-          item.stage = 'Dosya aktarılıyor...';
-          updateCardStatusUI(item);
-        }
-      };
-
-      xhr.onload = () => {
-        try {
-          const body = JSON.parse(xhr.responseText || '{}');
-          if (xhr.status >= 200 && xhr.status < 300 && body.jobId) {
-            resolve(body);
-          } else {
-            reject(new Error(body.error || 'Sunucu dönüşümü başlatılamadı.'));
-          }
-        } catch (_) {
-          reject(new Error('Sunucudan geçersiz yanıt alındı.'));
-        }
-      };
-
-      xhr.onerror = () => reject(new Error('Sunucu bağlantısı kurulamadı.'));
-      xhr.send(item.file);
-    });
-
-    const jobId = uploadResult.jobId;
-    item.jobId = jobId;
-
-    // SSE + Yedek Sorgulama ile FFmpeg Canlı İlerlemesini Takip Et
-    await new Promise((resolve, reject) => {
-      let finished = false;
-      let es = null;
-      let pollTimer = null;
-
-      const cleanup = () => {
-        if (es) {
-          es.close();
-          es = null;
-        }
-        if (pollTimer) {
-          clearInterval(pollTimer);
-          pollTimer = null;
-        }
-      };
-
-      const handleJobState = (job) => {
-        if (finished || !job) return;
-        item.progress = job.progress || item.progress;
-        item.stage = job.stage || item.stage;
-
-        if (job.status === 'done') {
-          finished = true;
-          item.outputSize = job.outputSize || 0;
-          if (job.duration > 0) item.duration = job.duration;
-          cleanup();
-          resolve();
-          return;
-        }
-        if (job.status === 'error') {
-          finished = true;
-          cleanup();
-          reject(new Error(job.error || 'Dönüştürme başarısız oldu.'));
-          return;
-        }
-        updateCardStatusUI(item);
-      };
-
-      if (typeof window.EventSource === 'function') {
-        es = new EventSource(`/api/progress/${encodeURIComponent(jobId)}`);
-        es.onmessage = (ev) => {
-          try {
-            handleJobState(JSON.parse(ev.data));
-          } catch (_) {}
-        };
-        es.onerror = () => {
-          if (es) {
-            es.close();
-            es = null;
-          }
-        };
-      }
-
-      // Yedek durum kontrolü (SSE kesilse bile %100 tamamlanmasını garanti eder)
-      pollTimer = setInterval(async () => {
-        if (finished) return;
-        try {
-          const r = await fetch(`/api/job/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
-          if (r.ok) {
-            const d = await r.json();
-            handleJobState(d.job);
-          }
-        } catch (_) {}
-      }, 650);
-    });
-  }
-
-  // Statik/Sunucusuz Yedek: Tarayıcı İçi Web Audio + LAME MP3 Kodlayıcı
-  let lameLoadedPromise = null;
-  function ensureLameJsLoaded() {
-    if (window.lamejs) return Promise.resolve(window.lamejs);
-    if (lameLoadedPromise) return lameLoadedPromise;
-    lameLoadedPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';
-      script.onload = () => (window.lamejs ? resolve(window.lamejs) : reject(new Error('Kodlayıcı yüklenemedi')));
-      script.onerror = () => reject(new Error('Tarayıcı MP3 kodlayıcısı yüklenemedi.'));
-      document.head.appendChild(script);
-    });
-    return lameLoadedPromise;
-  }
-
-  async function convertViaBrowserFallback(item) {
-    item.stage = 'Ses verisi tarayıcıda çözümleniyor...';
-    item.progress = 10;
-    updateCardStatusUI(item);
-
-    const lame = await ensureLameJsLoaded();
-    const arrayBuf = await item.file.arrayBuffer();
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const audioCtx = new AudioCtx();
-    let decoded;
-    try {
-      decoded = await audioCtx.decodeAudioData(arrayBuf);
-    } finally {
-      audioCtx.close().catch(() => {});
-    }
-
-    const sr = decoded.sampleRate;
-    const startSample = Math.floor(Math.max(0, item.trimStart) * sr);
-    const endSec = item.trimEnd > item.trimStart ? Math.min(decoded.duration, item.trimEnd) : decoded.duration;
-    const endSample = Math.min(decoded.length, Math.floor(endSec * sr));
-    const totalSamples = Math.max(1, endSample - startSample);
-
-    const outChannels = item.channels === 1 ? 1 : Math.min(2, decoded.numberOfChannels);
-    const leftF32 = decoded.getChannelData(0).subarray(startSample, endSample);
-    const rightF32 =
-      outChannels === 2 && decoded.numberOfChannels > 1
-        ? decoded.getChannelData(1).subarray(startSample, endSample)
-        : leftF32;
-
-    const gain = (item.volume || 100) / 100;
-    const leftInt16 = new Int16Array(totalSamples);
-    const rightInt16 = outChannels === 2 ? new Int16Array(totalSamples) : null;
-
-    for (let i = 0; i < totalSamples; i++) {
-      const l = Math.max(-1, Math.min(1, leftF32[i] * gain));
-      leftInt16[i] = l < 0 ? l * 0x8000 : l * 0x7fff;
-      if (rightInt16) {
-        const r = Math.max(-1, Math.min(1, rightF32[i] * gain));
-        rightInt16[i] = r < 0 ? r * 0x8000 : r * 0x7fff;
-      }
-    }
-
-    item.stage = `MP3 kodlanıyor (${item.bitrate} kbps)...`;
-    const encoder = new lame.Mp3Encoder(outChannels, sr, item.bitrate);
-    const mp3Chunks = [];
-    const blockSize = 1152 * 32;
-
-    for (let i = 0; i < totalSamples; i += blockSize) {
-      const lChunk = leftInt16.subarray(i, i + blockSize);
-      const buf =
-        outChannels === 2
-          ? encoder.encodeBuffer(lChunk, rightInt16.subarray(i, i + blockSize))
-          : encoder.encodeBuffer(lChunk);
-      if (buf.length > 0) mp3Chunks.push(new Uint8Array(buf));
-
-      item.progress = Math.round(20 + (i / totalSamples) * 76);
-      updateCardStatusUI(item);
-      await new Promise((r) => setTimeout(r, 0));
-    }
-
-    const tail = encoder.flush();
-    if (tail.length > 0) mp3Chunks.push(new Uint8Array(tail));
-
-    const blob = new Blob(mp3Chunks, { type: 'audio/mpeg' });
-    if (item.clientBlobUrl) URL.revokeObjectURL(item.clientBlobUrl);
-    item.clientBlob = blob;
-    item.clientBlobUrl = URL.createObjectURL(blob);
-    item.outputSize = blob.size;
-  }
-
-  // Tekil Dosya Dönüştürme Akışı
-  async function convertSingleItem(item) {
+  async function processAudioItem(item) {
     if (item.status === 'converting') return;
-
     item.status = 'converting';
     item.progress = 2;
     item.error = null;
-    item.stage = 'Başlatılıyor...';
-    updateCardStatusUI(item);
+    item.stage = 'Dosya stüdyoya aktarılıyor...';
+    updateAudioCardStatusUI(item);
 
     try {
-      if (state.serverFfmpegReady) {
-        await convertViaServer(item);
-      } else {
-        await convertViaBrowserFallback(item);
+      const up = await uploadFileToServer(item.file, 'media', (pct) => {
+        item.progress = Math.max(2, Math.round(pct * 0.14));
+        updateAudioCardStatusUI(item);
+      });
+
+      let coverFileId = '';
+      if (item.customCoverFile) {
+        const covUp = await uploadFileToServer(item.customCoverFile, 'image');
+        coverFileId = covUp.fileId;
       }
 
+      const outName = `${sanitizeBaseName(item.dom ? item.dom.filenameInput.value : item.outputBaseName)}.${item.format}`;
+      const job = await executeServerJob(
+        'audio_master',
+        [up.fileId],
+        {
+          outputName: outName,
+          format: item.format,
+          bitrate: item.bitrate,
+          sampleRate: item.sampleRate,
+          channels: item.channels,
+          preset: item.preset,
+          denoise: item.denoise,
+          removeSilence: item.removeSilence,
+          speed: item.speed,
+          pitch: item.pitch,
+          eqBass: item.eqBass,
+          eqMid: item.eqMid,
+          eqTreble: item.eqTreble,
+          trimStart: item.trimStart,
+          trimEnd: item.duration > 0 && item.trimEnd > 0 && item.trimEnd < item.duration - 0.15 ? item.trimEnd : 0,
+          volume: item.volume,
+          normalize: item.normalize,
+          fadeIn: item.fadeIn,
+          fadeOut: item.fadeOut,
+          title: item.title,
+          artist: item.artist,
+          embedCover: item.embedCover,
+          coverTime: item.coverTime,
+          coverFileId,
+        },
+        (liveJob) => {
+          item.progress = Math.max(item.progress, liveJob.progress || 15);
+          item.stage = liveJob.stage || 'Mastering yapılıyor...';
+          updateAudioCardStatusUI(item);
+        }
+      );
+
+      item.job = job;
+      item.outputSize = job.outputSize || 0;
       item.status = 'done';
       item.progress = 100;
-      item.stage = 'İndirmeye Hazır';
-      updateCardStatusUI(item);
-
-      if (state.autoDownload) {
-        triggerDirectDownload(item);
-        showToast(`"${item.outputBaseName}.mp3" otomatik indiriliyor!`);
-      } else {
-        showToast(`"${item.outputBaseName}.mp3" başarıyla dönüştürüldü!`);
-      }
+      updateAudioCardStatusUI(item);
+      registerCompletedOutput(job, 'Ses Stüdyosu');
     } catch (err) {
       item.status = 'error';
-      item.error = err.message || 'Dönüştürme sırasında hata oluştu.';
-      updateCardStatusUI(item);
+      item.error = err.message || 'Ses işleme başarısız.';
+      updateAudioCardStatusUI(item);
     }
   }
 
-  // Tüm Bekleyen Dosyaları Sırayla Dönüştür
-  async function convertAllPending() {
-    const queue = state.items.filter((i) => i.status === 'idle' || i.status === 'error');
-    for (const item of queue) {
-      await convertSingleItem(item);
-    }
-  }
-
-  // 1. Tek Tıkla Rahat Direkt İndirme
-  function getCleanMp3Name(item) {
-    const raw = item.dom ? item.dom.filenameInput.value : item.outputBaseName;
-    item.outputBaseName = sanitizeBaseName(raw);
-    if (item.dom) item.dom.filenameInput.value = item.outputBaseName;
-    return `${item.outputBaseName}.mp3`;
-  }
-
-  function triggerDirectDownload(item) {
-    if (item.status !== 'done') return;
-    const filename = getCleanMp3Name(item);
-
-    const a = document.createElement('a');
-    if (item.jobId) {
-      a.href = `/api/download/${encodeURIComponent(item.jobId)}?filename=${encodeURIComponent(filename)}`;
-    } else if (item.clientBlobUrl) {
-      a.href = item.clientBlobUrl;
-    } else {
-      return;
-    }
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
-
-  // 2. Klasör Seçerek Kaydet (Farklı Kaydet — Windows/Chrome/Edge File System Access API)
-  async function triggerSaveAsPicker(item) {
-    if (item.status !== 'done') return;
-    if (!state.supportsSavePicker) {
-      triggerDirectDownload(item);
-      return;
-    }
-
-    const filename = getCleanMp3Name(item);
-    try {
-      const handle = await window.showSaveFilePicker({
-        suggestedName: filename,
-        types: [
-          {
-            description: 'MP3 Ses Dosyası',
-            accept: { 'audio/mpeg': ['.mp3'] },
-          },
-        ],
-      });
-
-      let blobToWrite = item.clientBlob;
-      if (!blobToWrite && item.jobId) {
-        const res = await fetch(
-          `/api/download/${encodeURIComponent(item.jobId)}?filename=${encodeURIComponent(filename)}`
-        );
-        if (!res.ok) throw new Error('MP3 verisi alınamadı.');
-        blobToWrite = await res.blob();
+  function initAudioStudioBindings() {
+    $('audioGlobalFormat').addEventListener('change', (e) => {
+      state.globalFormat = e.target.value;
+      const lossless = state.globalFormat === 'wav' || state.globalFormat === 'flac';
+      $('audioBitrateGroup').style.opacity = lossless ? '0.45' : '1';
+      for (const item of state.audioItems) {
+        if (item.status === 'idle' || item.status === 'error') {
+          item.format = state.globalFormat;
+          updateAudioCardStatusUI(item);
+        }
       }
+    });
 
-      const writable = await handle.createWritable();
-      await writable.write(blobToWrite);
-      await writable.close();
-      showToast(`"${handle.name}" seçtiğiniz klasöre kaydedildi!`);
-    } catch (err) {
-      if (err && err.name === 'AbortError') return; // Kullanıcı pencereyi kapattı
-      triggerDirectDownload(item);
-    }
+    document.querySelectorAll('#audioBitrateGroup .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kbps = Number(btn.dataset.bitrate) || 320;
+        state.globalBitrate = kbps;
+        document.querySelectorAll('#audioBitrateGroup .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        for (const item of state.audioItems) {
+          if (item.status === 'idle' || item.status === 'error') {
+            item.bitrate = kbps;
+            updateAudioCardMetaUI(item);
+          }
+        }
+      });
+    });
+
+    document.querySelectorAll('#audioGlobalPresets .preset-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        state.globalPreset = pill.dataset.preset;
+        document.querySelectorAll('#audioGlobalPresets .preset-pill').forEach((p) => p.classList.toggle('active', p === pill));
+        for (const item of state.audioItems) {
+          if (item.status === 'idle' || item.status === 'error') {
+            item.preset = state.globalPreset;
+            syncAudioCardStudioInputs(item);
+            updateAudioCardMetaUI(item);
+          }
+        }
+      });
+    });
+
+    $('globalCoverCheck').addEventListener('change', (e) => {
+      state.embedCover = e.target.checked;
+      state.audioItems.forEach((i) => { if (i.status === 'idle') i.embedCover = state.embedCover; });
+    });
+    $('globalNormalizeCheck').addEventListener('change', (e) => {
+      state.normalizeAudio = e.target.checked;
+      state.audioItems.forEach((i) => { if (i.status === 'idle') i.normalize = state.normalizeAudio; });
+    });
+    $('globalSilenceCheck').addEventListener('change', (e) => {
+      state.removeSilence = e.target.checked;
+      state.audioItems.forEach((i) => { if (i.status === 'idle') i.removeSilence = state.removeSilence; });
+    });
+
+    const inp = $('audioFileInput');
+    $('audioSelectBtn').addEventListener('click', (e) => { e.stopPropagation(); inp.click(); });
+    $('audioDropZone').addEventListener('click', () => inp.click());
+    $('audioAddMoreBtn').addEventListener('click', () => inp.click());
+    inp.addEventListener('change', () => {
+      if (inp.files && inp.files.length) {
+        addFilesToAudioStudio(inp.files);
+        inp.value = '';
+      }
+    });
+
+    $('audioConvertAllBtn').addEventListener('click', async () => {
+      const pending = state.audioItems.filter((x) => x.status === 'idle' || x.status === 'error');
+      for (const item of pending) await processAudioItem(item);
+    });
+
+    $('audioDownloadZipBtn').addEventListener('click', () => {
+      const items = state.audioItems
+        .filter((x) => x.status === 'done' && x.job)
+        .map((x) => ({
+          jobId: x.job.id,
+          filename: `${sanitizeBaseName(x.dom.filenameInput.value)}.${x.format}`,
+        }));
+      downloadItemsAsZip(items, 'Pi-Ses-Studyo-Paketi.zip');
+    });
+
+    $('audioClearBtn').addEventListener('click', () => {
+      state.audioItems.forEach((i) => i.localObjectUrl && URL.revokeObjectURL(i.localObjectUrl));
+      state.audioItems = [];
+      $('audioFileList').innerHTML = '';
+      syncAudioQueueUI();
+    });
   }
 
-  // 3. Çoklu Dosyaları Tek Tıkla ZIP Olarak İndirme
-  async function downloadAllAsZip() {
-    const readyItems = state.items.filter((i) => i.status === 'done' && i.jobId);
-    if (readyItems.length === 0) return;
-
-    els.downloadZipBtn.disabled = true;
+  async function downloadItemsAsZip(items, zipFilename) {
+    if (!items.length) return;
     try {
-      const payload = {
-        items: readyItems.map((i) => ({
-          jobId: i.jobId,
-          filename: getCleanMp3Name(i),
-        })),
-      };
-
-      const res = await fetch('/api/download-zip', {
+      const r = await fetch('/api/download-zip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ items }),
       });
-
-      if (!res.ok) {
-        throw new Error('ZIP paketi oluşturulamadı.');
-      }
-
-      const blob = await res.blob();
+      if (!r.ok) throw new Error('ZIP paketi oluşturulamadı.');
+      const blob = await r.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'Pi-Donusturucu-MP3-Paket.zip';
+      a.download = zipFilename;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 15000);
-      showToast(`${readyItems.length} adet MP3 tek ZIP paketinde indiriliyor!`);
+      setTimeout(() => URL.revokeObjectURL(url), 12000);
+      showToast(`${items.length} dosya tek ZIP paketinde indiriliyor!`);
     } catch (err) {
-      showToast(err.message || 'Toplu indirme sırasında hata oluştu.');
-    } finally {
-      els.downloadZipBtn.disabled = false;
+      showToast(err.message || 'ZIP indirme hatası.');
     }
   }
 
-  // Yükleme, Sürükle-Bırak ve Yapıştırma Etkileşimleri
-  function bindUploadInteractions() {
-    els.selectFilesBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      els.fileInput.click();
-    });
+  // ==========================================================================
+  // SEKME 2: VİDEO KURGU & REELS 9:16 STÜDYOSU
+  // ==========================================================================
+  async function loadVideoIntoEditor(file) {
+    if (!file) return;
+    switchStudioTab('video');
+    if (state.vidEditor.localUrl) URL.revokeObjectURL(state.vidEditor.localUrl);
 
-    els.dropZone.addEventListener('click', () => {
-      els.fileInput.click();
-    });
+    state.vidEditor.file = file;
+    state.vidEditor.upload = null;
+    state.vidEditor.localUrl = URL.createObjectURL(file);
 
-    els.dropZone.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        els.fileInput.click();
+    $('videoEmptyDrop').classList.add('hidden');
+    $('videoWorkspace').classList.remove('hidden');
+    $('vidLoadedName').textContent = file.name;
+    $('vidOutputName').value = sanitizeBaseName(file.name) + '-kurgu';
+    $('vidJobFeedback').innerHTML = '';
+
+    const mon = $('vidMonitor');
+    mon.src = state.vidEditor.localUrl;
+    mon.onloadedmetadata = () => {
+      const dur = Number.isFinite(mon.duration) ? mon.duration : 0;
+      state.vidEditor.duration = dur;
+      $('vidTrimStart').value = '00:00';
+      $('vidTrimEnd').value = formatTime(dur);
+      $('vidLoadedBadges').innerHTML = `
+        <span class="meta-chip">📦 ${formatBytes(file.size)}</span>
+        <span class="meta-chip">📐 ${mon.videoWidth}x${mon.videoHeight}</span>
+        <span class="meta-chip">⏱️ ${formatTime(dur)}</span>
+      `;
+    };
+  }
+
+  function initVideoStudioBindings() {
+    const inp = $('videoFileInput');
+    $('videoSelectBtn').addEventListener('click', (e) => { e.stopPropagation(); inp.click(); });
+    $('videoEmptyDrop').addEventListener('click', () => inp.click());
+    $('vidChangeFileBtn').addEventListener('click', () => inp.click());
+    inp.addEventListener('change', () => {
+      if (inp.files && inp.files[0]) {
+        loadVideoIntoEditor(inp.files[0]);
+        inp.value = '';
       }
     });
 
-    els.addMoreBtn.addEventListener('click', () => {
-      els.fileInput.click();
+    $('vidFormat').addEventListener('change', (e) => {
+      $('vidExtLabel').textContent = `.${e.target.value}`;
     });
 
-    els.fileInput.addEventListener('change', () => {
-      if (els.fileInput.files && els.fileInput.files.length > 0) {
-        addFiles(els.fileInput.files);
-        els.fileInput.value = '';
+    $('vidSat').addEventListener('input', (e) => {
+      $('vidSatVal').textContent = `${Number(e.target.value).toFixed(2)}x`;
+    });
+    $('vidSharp').addEventListener('input', (e) => {
+      $('vidSharpVal').textContent = e.target.value;
+    });
+
+    $('vidMarkStartBtn').addEventListener('click', () => {
+      $('vidTrimStart').value = formatTime($('vidMonitor').currentTime || 0);
+    });
+    $('vidMarkEndBtn').addEventListener('click', () => {
+      $('vidTrimEnd').value = formatTime($('vidMonitor').currentTime || state.vidEditor.duration || 0);
+    });
+    $('vidResetTrimBtn').addEventListener('click', () => {
+      $('vidTrimStart').value = '00:00';
+      $('vidTrimEnd').value = formatTime(state.vidEditor.duration || 0);
+    });
+
+    const logoInp = $('vidLogoInput');
+    $('vidLogoBtn').addEventListener('click', () => logoInp.click());
+    logoInp.addEventListener('change', async () => {
+      const f = logoInp.files && logoInp.files[0];
+      if (!f) return;
+      try {
+        $('vidLogoBtn').textContent = '⏳ Logo yükleniyor...';
+        state.vidEditor.logoUpload = await uploadFileToServer(f, 'image');
+        $('vidLogoBtn').textContent = `✓ Logo: ${f.name.slice(0, 18)}`;
+      } catch (err) {
+        showToast(err.message);
+        $('vidLogoBtn').textContent = '🖼️ Logo Görseli Seç (Yok)';
       }
     });
 
-    els.convertAllBtn.addEventListener('click', () => {
-      convertAllPending();
-    });
-
-    els.downloadZipBtn.addEventListener('click', () => {
-      downloadAllAsZip();
-    });
-
-    els.clearAllBtn.addEventListener('click', () => {
-      for (const item of state.items) {
-        if (item.localObjectUrl) URL.revokeObjectURL(item.localObjectUrl);
-        if (item.clientBlobUrl) URL.revokeObjectURL(item.clientBlobUrl);
+    const srtInp = $('vidSrtInput');
+    $('vidSrtBtn').addEventListener('click', () => srtInp.click());
+    srtInp.addEventListener('change', async () => {
+      const f = srtInp.files && srtInp.files[0];
+      if (!f) return;
+      try {
+        $('vidSrtBtn').textContent = '⏳ Altyazı yükleniyor...';
+        state.vidEditor.srtUpload = await uploadFileToServer(f, 'subtitle');
+        $('vidSrtBtn').textContent = `✓ SRT: ${f.name.slice(0, 18)}`;
+      } catch (err) {
+        showToast(err.message);
+        $('vidSrtBtn').textContent = '💬 .SRT Altyazı Seç (Yok)';
       }
-      state.items = [];
-      els.fileList.innerHTML = '';
-      syncGlobalQueueUI();
     });
 
-    // Tam pencere sürükle-bırak algılayıcısı
+    $('vidRenderBtn').addEventListener('click', async () => {
+      if (!state.vidEditor.file) return;
+      const btn = $('vidRenderBtn');
+      const fb = createLiveFeedbackController($('vidJobFeedback'), 'Video Kurgu');
+      btn.disabled = true;
+
+      try {
+        fb.setProgress('Video stüdyo motoruna aktarılıyor...', 4);
+        const up = await uploadFileToServer(state.vidEditor.file, 'media', (p) => {
+          fb.setProgress('Video aktarılıyor...', Math.max(3, Math.round(p * 0.14)));
+        });
+
+        const fmt = $('vidFormat').value;
+        const trimStart = parseTimeInput($('vidTrimStart').value);
+        const trimEndParsed = parseTimeInput($('vidTrimEnd').value);
+        const dur = up.probe?.duration || state.vidEditor.duration || 0;
+        const trimEnd = dur > 0 && trimEndParsed > trimStart && trimEndParsed < dur - 0.15 ? trimEndParsed : 0;
+
+        const job = await executeServerJob(
+          'video_studio',
+          [up.fileId],
+          {
+            outputName: `${sanitizeBaseName($('vidOutputName').value)}.${fmt}`,
+            format: fmt,
+            aspectMode: $('vidAspect').value,
+            resolution: Number($('vidResolution').value),
+            fps: Number($('vidFps').value),
+            crf: Number($('vidCrf').value),
+            colorPreset: $('vidColorPreset').value,
+            speed: Number($('vidSpeed').value),
+            rotate: Number($('vidRotate').value),
+            saturation: Number($('vidSat').value),
+            sharpen: Number($('vidSharp').value),
+            hflip: $('vidHflip').checked,
+            muteAudio: $('vidMute').checked,
+            denoiseAudio: $('vidDenoise').checked,
+            normalizeAudio: $('vidNorm').checked,
+            trimStart,
+            trimEnd,
+            watermarkText: $('vidWatermarkText').value,
+            watermarkPos: $('vidWatermarkPos').value,
+            logoFileId: state.vidEditor.logoUpload?.fileId || '',
+            subtitleFileId: state.vidEditor.srtUpload?.fileId || '',
+          },
+          (j) => fb.setProgress(j.stage, j.progress)
+        );
+
+        fb.setDone(job);
+      } catch (err) {
+        fb.setError(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  // ==========================================================================
+  // SEKME 3: BİRLEŞTİRİCİ & VİDEO + MÜZİK (AUTO-DUCKING) MİKSERİ
+  // ==========================================================================
+  function initMixerBindings() {
+    document.querySelectorAll('.submode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.mixmode;
+        state.mixer.submode = mode;
+        document.querySelectorAll('.submode-btn').forEach((b) => b.classList.toggle('active', b === btn));
+
+        const isMix = mode === 'video_audio_mix';
+        $('mixSubVideoAudio').classList.toggle('hidden', !isMix);
+        $('mixSubConcat').classList.toggle('hidden', isMix);
+
+        if (!isMix) {
+          const isVid = mode === 'concat_video';
+          $('concatVideoOrientWrap').classList.toggle('hidden', !isVid);
+          $('concatAudioOptsWrap').classList.toggle('hidden', isVid);
+          $('concatAudioFmtWrap').classList.toggle('hidden', isVid);
+          $('concatExtBadge').textContent = isVid ? '.mp4' : `.${$('concatAudioFmt').value}`;
+          $('concatFilesInput').accept = isVid ? 'video/*,.mp4,.mov,.mkv,.webm' : 'audio/*,video/*,.mp3,.wav,.flac,.m4a,.mp4';
+        }
+      });
+    });
+
+    $('concatAudioFmt').addEventListener('change', (e) => {
+      if (state.mixer.submode === 'concat_audio') {
+        $('concatExtBadge').textContent = `.${e.target.value}`;
+      }
+    });
+
+    $('mixVidVol').addEventListener('input', (e) => ($('mixVidVolVal').textContent = `%${e.target.value}`));
+    $('mixAudVol').addEventListener('input', (e) => ($('mixAudVolVal').textContent = `%${e.target.value}`));
+
+    $('mixVidBtn').addEventListener('click', () => $('mixVidInput').click());
+    $('mixVidInput').addEventListener('change', () => {
+      const f = $('mixVidInput').files && $('mixVidInput').files[0];
+      if (!f) return;
+      state.mixer.videoFile = f;
+      $('mixVidInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+      $('mixOutName').value = sanitizeBaseName(f.name) + '-muzikli';
+    });
+
+    $('mixAudBtn').addEventListener('click', () => $('mixAudInput').click());
+    $('mixAudInput').addEventListener('change', () => {
+      const f = $('mixAudInput').files && $('mixAudInput').files[0];
+      if (!f) return;
+      state.mixer.audioFile = f;
+      $('mixAudInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+    });
+
+    $('mixRunBtn').addEventListener('click', async () => {
+      if (!state.mixer.videoFile || !state.mixer.audioFile) {
+        showToast('Lütfen hem kaynak videoyu hem de eklenecek müzik/ses dosyasını seçin.');
+        return;
+      }
+      const btn = $('mixRunBtn');
+      const fb = createLiveFeedbackController($('mixJobFeedback'), 'Video+Müzik Mikser');
+      btn.disabled = true;
+
+      try {
+        fb.setProgress('Video ve müzik dosyaları yükleniyor...', 6);
+        const vUp = await uploadFileToServer(state.mixer.videoFile, 'media');
+        const aUp = await uploadFileToServer(state.mixer.audioFile, 'media');
+
+        const job = await executeServerJob(
+          'merge_mix',
+          [vUp.fileId, aUp.fileId],
+          {
+            submode: 'video_audio_mix',
+            outputName: `${sanitizeBaseName($('mixOutName').value)}.mp4`,
+            mixMode: $('mixBehavior').value,
+            videoVolume: Number($('mixVidVol').value),
+            musicVolume: Number($('mixAudVol').value),
+            autoDuck: $('mixAutoDuck').checked,
+            fadeOutEnd: $('mixFadeEnd').checked,
+          },
+          (j) => fb.setProgress(j.stage, j.progress)
+        );
+        fb.setDone(job);
+      } catch (err) {
+        fb.setError(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Çoklu Klip / Ses Birleştirici Listesi
+    $('concatAddBtn').addEventListener('click', () => $('concatFilesInput').click());
+    $('concatFilesInput').addEventListener('change', () => {
+      const files = Array.from($('concatFilesInput').files || []);
+      for (const f of files) {
+        state.mixer.concatItems.push({ id: uid(), file: f });
+      }
+      $('concatFilesInput').value = '';
+      renderConcatList();
+    });
+
+    $('concatRunBtn').addEventListener('click', async () => {
+      if (state.mixer.concatItems.length < 2) {
+        showToast('Birleştirmek için en az 2 dosya eklemelisiniz.');
+        return;
+      }
+      const btn = $('concatRunBtn');
+      const fb = createLiveFeedbackController($('concatJobFeedback'), 'Medya Birleştirici');
+      btn.disabled = true;
+
+      try {
+        const ids = [];
+        for (let i = 0; i < state.mixer.concatItems.length; i++) {
+          fb.setProgress(`Dosyalar hazırlanıyor (${i + 1}/${state.mixer.concatItems.length})...`, 5 + i * 3);
+          const up = await uploadFileToServer(state.mixer.concatItems[i].file, 'media');
+          ids.push(up.fileId);
+        }
+
+        const isVid = state.mixer.submode === 'concat_video';
+        const fmt = isVid ? 'mp4' : $('concatAudioFmt').value;
+        const job = await executeServerJob(
+          'merge_mix',
+          ids,
+          {
+            submode: state.mixer.submode,
+            outputName: `${sanitizeBaseName($('concatOutName').value)}.${fmt}`,
+            orientation: $('concatVideoOrient').value,
+            crossfade: Number($('concatCrossfade').value),
+            format: fmt,
+          },
+          (j) => fb.setProgress(j.stage, j.progress)
+        );
+        fb.setDone(job);
+      } catch (err) {
+        fb.setError(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  function renderConcatList() {
+    const box = $('concatList');
+    if (state.mixer.concatItems.length === 0) {
+      box.innerHTML = '<p class="empty-hint">En az 2 dosya ekleyin; eklediğiniz sırayla tek bir dosyada birleştirilir.</p>';
+      return;
+    }
+    box.innerHTML = '';
+    state.mixer.concatItems.forEach((entry, idx) => {
+      const row = document.createElement('div');
+      row.className = 'concat-row';
+      row.innerHTML = `
+        <span>#${idx + 1} • ${escapeHtml(entry.file.name)} <small style="color:var(--text-muted)">(${formatBytes(entry.file.size)})</small></span>
+        <div class="inline-row">
+          <button type="button" class="btn btn-ghost btn-sm js-up" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="btn btn-ghost btn-sm js-dn" ${idx === state.mixer.concatItems.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="btn btn-subtle btn-sm js-del">✕</button>
+        </div>
+      `;
+      row.querySelector('.js-up').addEventListener('click', () => {
+        const tmp = state.mixer.concatItems[idx - 1];
+        state.mixer.concatItems[idx - 1] = entry;
+        state.mixer.concatItems[idx] = tmp;
+        renderConcatList();
+      });
+      row.querySelector('.js-dn').addEventListener('click', () => {
+        const tmp = state.mixer.concatItems[idx + 1];
+        state.mixer.concatItems[idx + 1] = entry;
+        state.mixer.concatItems[idx] = tmp;
+        renderConcatList();
+      });
+      row.querySelector('.js-del').addEventListener('click', () => {
+        state.mixer.concatItems.splice(idx, 1);
+        renderConcatList();
+      });
+      box.appendChild(row);
+    });
+  }
+
+  // ==========================================================================
+  // SEKME 4: 1080p SPEKTRUM VİDEO ÜRETİCİ
+  // ==========================================================================
+  function initSpectrumBindings() {
+    $('specAudBtn').addEventListener('click', () => $('specAudInput').click());
+    $('specAudInput').addEventListener('change', () => {
+      const f = $('specAudInput').files && $('specAudInput').files[0];
+      if (!f) return;
+      state.spectrum.audioFile = f;
+      $('specAudInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+      const base = sanitizeBaseName(f.name);
+      const g = guessMetadataFromFilename(base);
+      if (!$('specTitle').value) $('specTitle').value = g.title;
+      if (!$('specArtist').value && g.artist) $('specArtist').value = g.artist;
+      $('specOutName').value = `${base}-spektrum`;
+    });
+
+    $('specImgBtn').addEventListener('click', () => $('specImgInput').click());
+    $('specImgInput').addEventListener('change', () => {
+      const f = $('specImgInput').files && $('specImgInput').files[0];
+      if (!f) return;
+      state.spectrum.coverFile = f;
+      $('specImgInfo').textContent = `✓ Kapak: ${f.name}`;
+    });
+
+    $('specRunBtn').addEventListener('click', async () => {
+      if (!state.spectrum.audioFile) {
+        showToast('Lütfen önce bir ses veya müzik dosyası seçin.');
+        return;
+      }
+      const btn = $('specRunBtn');
+      const fb = createLiveFeedbackController($('specJobFeedback'), 'Spektrum Video');
+      btn.disabled = true;
+
+      try {
+        fb.setProgress('Ses ve kapak görseli yükleniyor...', 6);
+        const aUp = await uploadFileToServer(state.spectrum.audioFile, 'media');
+        let covId = '';
+        if (state.spectrum.coverFile) {
+          const cUp = await uploadFileToServer(state.spectrum.coverFile, 'image');
+          covId = cUp.fileId;
+        }
+
+        const job = await executeServerJob(
+          'spectrum_video',
+          [aUp.fileId],
+          {
+            outputName: `${sanitizeBaseName($('specOutName').value)}.mp4`,
+            aspect: $('specAspect').value,
+            style: $('specStyle').value,
+            theme: $('specTheme').value,
+            title: $('specTitle').value,
+            artist: $('specArtist').value,
+            coverFileId: covId,
+          },
+          (j) => fb.setProgress(j.stage, j.progress)
+        );
+        fb.setDone(job);
+      } catch (err) {
+        fb.setError(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  // ==========================================================================
+  // SEKME 5: THUMBNAIL YAKALAYICI & MEDYA TEKNİK RÖNTGENİ
+  // ==========================================================================
+  async function loadFileIntoToolkit(file) {
+    if (!file) return;
+    switchStudioTab('toolkit');
+    if (state.toolkit.localUrl) URL.revokeObjectURL(state.toolkit.localUrl);
+    state.toolkit.file = file;
+    state.toolkit.localUrl = URL.createObjectURL(file);
+
+    $('toolEmptyDrop').classList.add('hidden');
+    $('toolWorkspace').classList.remove('hidden');
+    $('toolLoadedName').textContent = file.name;
+    $('toolJobFeedback').innerHTML = '';
+    $('xrayGrid').innerHTML = '<div class="xray-item"><small>Analiz</small><strong>Röntgen çekiliyor...</strong></div>';
+
+    const vid = $('toolVideo');
+    vid.src = state.toolkit.localUrl;
+
+    try {
+      const up = await uploadFileToServer(file, 'media');
+      state.toolkit.upload = up;
+      const p = up.probe || {};
+      $('toolVideoWrap').classList.toggle('hidden', !p.hasVideo);
+
+      const cells = [
+        ['Dosya Boyutu', formatBytes(file.size)],
+        ['Toplam Süre', formatTime(p.duration || 0)],
+        ['Konteyner Formatı', (p.formatName || '-').toUpperCase()],
+        ['Toplam Bit Hızı', p.bitRate ? `${Math.round(p.bitRate / 1000)} kbps` : '-'],
+      ];
+      if (p.video) {
+        cells.push(
+          ['Video Codec', (p.video.codec || '-').toUpperCase()],
+          ['Çözünürlük', `${p.video.width} × ${p.video.height}`],
+          ['Kare Hızı (FPS)', `${p.video.fps || '-'} FPS`],
+          ['Renk / Piksel', p.video.pixFmt || '-']
+        );
+      }
+      if (p.audio) {
+        cells.push(
+          ['Ses Codec', (p.audio.codec || '-').toUpperCase()],
+          ['Örnekleme Hızı', p.audio.sampleRate ? `${p.audio.sampleRate} Hz` : '-'],
+          ['Ses Kanalı', p.audio.channels === 2 ? '2 (Stereo)' : p.audio.channels === 1 ? '1 (Mono)' : String(p.audio.channels)],
+          ['Ses Bit Hızı', p.audio.bitRate ? `${Math.round(p.audio.bitRate / 1000)} kbps` : '-']
+        );
+      }
+
+      $('xrayGrid').innerHTML = cells
+        .map(([k, v]) => `<div class="xray-item"><small>${escapeHtml(k)}</small><strong>${escapeHtml(v)}</strong></div>`)
+        .join('');
+    } catch (err) {
+      $('xrayGrid').innerHTML = `<div class="error-banner">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function initToolkitBindings() {
+    const inp = $('toolFileInput');
+    $('toolSelectBtn').addEventListener('click', (e) => { e.stopPropagation(); inp.click(); });
+    $('toolEmptyDrop').addEventListener('click', () => inp.click());
+    $('toolChangeBtn').addEventListener('click', () => inp.click());
+    inp.addEventListener('change', () => {
+      if (inp.files && inp.files[0]) {
+        loadFileIntoToolkit(inp.files[0]);
+        inp.value = '';
+      }
+    });
+
+    $('toolCaptureBtn').addEventListener('click', async () => {
+      if (!state.toolkit.upload || !state.toolkit.upload.probe?.hasVideo) {
+        showToast('Thumbnail yakalamak için görüntülü bir video yükleyin.');
+        return;
+      }
+      const fb = createLiveFeedbackController($('toolJobFeedback'), 'Thumbnail Kare');
+      const fmt = $('toolImgFmt').value;
+      const ts = $('toolVideo').currentTime || 0;
+
+      try {
+        fb.setProgress('Yüksek çözünürlüklü kare işleniyor...', 35);
+        const job = await executeServerJob(
+          'frame_capture',
+          [state.toolkit.upload.fileId],
+          {
+            outputName: `${sanitizeBaseName(state.toolkit.file.name)}-kapak-${Math.floor(ts)}sn.${fmt}`,
+            format: fmt,
+            timestamp: ts,
+            colorPreset: $('toolColor').value,
+            headline: $('toolHeadline').value,
+          },
+          (j) => fb.setProgress(j.stage, j.progress)
+        );
+        fb.setDone(job);
+      } catch (err) {
+        fb.setError(err.message);
+      }
+    });
+  }
+
+  // ==========================================================================
+  // SEKME 6: CANLI STÜDYO KAYDEDİCİ (MİKROFON & 1080p EKRAN KAYDI)
+  // ==========================================================================
+  function initLiveRecorderBindings() {
+    // A) Mikrofon Kaydedici
+    let micRecorder = null;
+    let micStream = null;
+    let micChunks = [];
+    let micFile = null;
+    let micTimerId = null;
+    let micAnimId = null;
+    let micAudioCtx = null;
+
+    const canvas = $('micWaveCanvas');
+    const cctx = canvas.getContext('2d');
+
+    $('micStartBtn').addEventListener('click', async () => {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        }).catch(() => navigator.mediaDevices.getUserMedia({ audio: true }));
+
+        micChunks = [];
+        micRecorder = new MediaRecorder(micStream);
+        micRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) micChunks.push(e.data); };
+
+        const startedAt = Date.now();
+        $('micStartBtn').classList.add('hidden');
+        $('micStopBtn').classList.remove('hidden');
+        $('micResultBox').classList.add('hidden');
+
+        micTimerId = setInterval(() => {
+          $('micTimer').textContent = formatTime((Date.now() - startedAt) / 1000);
+        }, 250);
+
+        // Canlı Neon Osiloskop Çizimi
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        micAudioCtx = new AudioCtx();
+        const src = micAudioCtx.createMediaStreamSource(micStream);
+        const analyser = micAudioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const dataArr = new Uint8Array(analyser.frequencyBinCount);
+
+        const drawLive = () => {
+          micAnimId = requestAnimationFrame(drawLive);
+          analyser.getByteFrequencyData(dataArr);
+          cctx.clearRect(0, 0, canvas.width, canvas.height);
+          const grad = cctx.createLinearGradient(0, 0, canvas.width, 0);
+          grad.addColorStop(0, '#38BDF8');
+          grad.addColorStop(0.5, '#A855F7');
+          grad.addColorStop(1, '#FF2E93');
+          cctx.fillStyle = grad;
+
+          const bars = 64;
+          const bw = (canvas.width - bars * 2) / bars;
+          for (let i = 0; i < bars; i++) {
+            const v = dataArr[i] / 255;
+            const bh = Math.max(4, v * (canvas.height - 14));
+            cctx.fillRect(i * (bw + 2), (canvas.height - bh) / 2, bw, bh);
+          }
+        };
+        drawLive();
+
+        micRecorder.onstop = () => {
+          clearInterval(micTimerId);
+          cancelAnimationFrame(micAnimId);
+          if (micAudioCtx) micAudioCtx.close().catch(() => {});
+          micStream.getTracks().forEach((t) => t.stop());
+
+          const blob = new Blob(micChunks, { type: micRecorder.mimeType || 'audio/webm' });
+          micFile = new File([blob], `mikrofon-kaydi-${Date.now()}.webm`, { type: blob.type });
+          $('micPreviewAudio').src = URL.createObjectURL(blob);
+          $('micResultBox').classList.remove('hidden');
+          $('micStartBtn').classList.remove('hidden');
+          $('micStopBtn').classList.add('hidden');
+        };
+
+        micRecorder.start();
+      } catch (_) {
+        showToast('Mikrofon izni alınamadı veya bağlı mikrofon bulunamadı.');
+      }
+    });
+
+    $('micStopBtn').addEventListener('click', () => {
+      if (micRecorder && micRecorder.state !== 'inactive') micRecorder.stop();
+    });
+
+    $('micSendToStudioBtn').addEventListener('click', () => {
+      if (!micFile) return;
+      state.globalPreset = 'podcast';
+      document.querySelectorAll('#audioGlobalPresets .preset-pill').forEach((p) => {
+        p.classList.toggle('active', p.dataset.preset === 'podcast');
+      });
+      switchStudioTab('audio');
+      addFilesToAudioStudio([micFile]);
+      showToast('Mikrofon kaydı Podcast Mastering moduyla Ses Stüdyosuna aktarıldı!');
+    });
+
+    $('micDirectDlBtn').addEventListener('click', () => {
+      if (!micFile) return;
+      triggerJobDownload('', micFile.name, URL.createObjectURL(micFile));
+    });
+
+    // B) 1080p Ekran & Sistem Sesi Kaydedici
+    let scrRecorder = null;
+    let scrStream = null;
+    let scrChunks = [];
+    let scrFile = null;
+    let scrTimerId = null;
+
+    $('scrStartBtn').addEventListener('click', async () => {
+      try {
+        scrStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 30 },
+          audio: true,
+        });
+        scrChunks = [];
+        scrRecorder = new MediaRecorder(scrStream);
+        scrRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) scrChunks.push(e.data); };
+
+        const liveVid = $('scrLiveVideo');
+        liveVid.srcObject = scrStream;
+        liveVid.play().catch(() => {});
+        $('scrPlaceholder').classList.add('hidden');
+        $('scrStartBtn').classList.add('hidden');
+        $('scrStopBtn').classList.remove('hidden');
+        $('scrResultBox').classList.add('hidden');
+
+        const startedAt = Date.now();
+        scrTimerId = setInterval(() => {
+          $('scrTimer').textContent = formatTime((Date.now() - startedAt) / 1000);
+        }, 250);
+
+        scrStream.getVideoTracks()[0].onended = () => {
+          if (scrRecorder && scrRecorder.state !== 'inactive') scrRecorder.stop();
+        };
+
+        scrRecorder.onstop = () => {
+          clearInterval(scrTimerId);
+          liveVid.srcObject = null;
+          $('scrPlaceholder').classList.remove('hidden');
+          scrStream.getTracks().forEach((t) => t.stop());
+
+          const blob = new Blob(scrChunks, { type: scrRecorder.mimeType || 'video/webm' });
+          scrFile = new File([blob], `ekran-kaydi-${Date.now()}.webm`, { type: blob.type });
+          $('scrResultBox').classList.remove('hidden');
+          $('scrStartBtn').classList.remove('hidden');
+          $('scrStopBtn').classList.add('hidden');
+        };
+
+        scrRecorder.start();
+      } catch (_) {
+        showToast('Ekran paylaşımı iptal edildi.');
+      }
+    });
+
+    $('scrStopBtn').addEventListener('click', () => {
+      if (scrRecorder && scrRecorder.state !== 'inactive') scrRecorder.stop();
+    });
+
+    $('scrSendToVideoBtn').addEventListener('click', () => {
+      if (scrFile) loadVideoIntoEditor(scrFile);
+    });
+    $('scrSendToAudioBtn').addEventListener('click', () => {
+      if (!scrFile) return;
+      switchStudioTab('audio');
+      addFilesToAudioStudio([scrFile]);
+    });
+    $('scrDirectDlBtn').addEventListener('click', () => {
+      if (scrFile) triggerJobDownload('', scrFile.name, URL.createObjectURL(scrFile));
+    });
+  }
+
+  // ==========================================================================
+  // EVRENSEL PENCERE SÜRÜKLE-BIRAK & ÇIKTILAR KASASI BAĞLANTILARI
+  // ==========================================================================
+  function initGlobalDragAndVault() {
+    $('vaultZipAllBtn').addEventListener('click', () => {
+      const items = state.vault.map((v) => ({ jobId: v.jobId, filename: v.outputName }));
+      downloadItemsAsZip(items, 'Pi-Studyo-Tum-Ciktilar.zip');
+    });
+
+    $('vaultClearBtn').addEventListener('click', () => {
+      state.vault = [];
+      renderOutputsVault();
+    });
+
     let dragDepth = 0;
+    const overlay = $('globalDropOverlay');
+
     window.addEventListener('dragenter', (e) => {
       if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
       e.preventDefault();
       dragDepth++;
-      els.globalDropOverlay.classList.add('visible');
-      els.dropZone.classList.add('drag-over');
+      overlay.classList.add('visible');
     });
 
     window.addEventListener('dragover', (e) => {
@@ -1278,35 +2227,73 @@
     window.addEventListener('dragleave', (e) => {
       if (!e.dataTransfer) return;
       dragDepth = Math.max(0, dragDepth - 1);
-      if (dragDepth === 0) {
-        els.globalDropOverlay.classList.remove('visible');
-        els.dropZone.classList.remove('drag-over');
-      }
+      if (dragDepth === 0) overlay.classList.remove('visible');
     });
 
     window.addEventListener('drop', (e) => {
       e.preventDefault();
       dragDepth = 0;
-      els.globalDropOverlay.classList.remove('visible');
-      els.dropZone.classList.remove('drag-over');
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        addFiles(e.dataTransfer.files);
+      overlay.classList.remove('visible');
+      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+      if (!files.length) return;
+
+      if (state.activeTab === 'video') {
+        loadVideoIntoEditor(files[0]);
+      } else if (state.activeTab === 'toolkit') {
+        loadFileIntoToolkit(files[0]);
+      } else if (state.activeTab === 'spectrum') {
+        for (const f of files) {
+          if (f.type.startsWith('image/')) {
+            state.spectrum.coverFile = f;
+            $('specImgInfo').textContent = `✓ Kapak: ${f.name}`;
+          } else {
+            state.spectrum.audioFile = f;
+            $('specAudInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+          }
+        }
+      } else if (state.activeTab === 'mixer') {
+        if (state.mixer.submode === 'video_audio_mix') {
+          for (const f of files) {
+            if (f.type.startsWith('audio/') || /\.(mp3|wav|flac|m4a|ogg|opus)$/i.test(f.name)) {
+              state.mixer.audioFile = f;
+              $('mixAudInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+            } else if (!state.mixer.videoFile) {
+              state.mixer.videoFile = f;
+              $('mixVidInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+            } else {
+              state.mixer.audioFile = f;
+              $('mixAudInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+            }
+          }
+        } else {
+          files.forEach((f) => state.mixer.concatItems.push({ id: uid(), file: f }));
+          renderConcatList();
+        }
+      } else {
+        addFilesToAudioStudio(files);
       }
     });
 
-    // Ctrl+V ile panodan video dosyası yapıştırma
     window.addEventListener('paste', (e) => {
       const tag = (document.activeElement && document.activeElement.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const files = e.clipboardData && e.clipboardData.files;
       if (files && files.length > 0) {
-        addFiles(files);
+        if (state.activeTab === 'video') loadVideoIntoEditor(files[0]);
+        else if (state.activeTab === 'toolkit') loadFileIntoToolkit(files[0]);
+        else addFilesToAudioStudio(files);
       }
     });
   }
 
-  // Başlat
-  initThemeAndPrefs();
-  bindUploadInteractions();
+  // Tüm Sistemleri Başlat
+  initThemeAndTabs();
+  initAudioStudioBindings();
+  initVideoStudioBindings();
+  initMixerBindings();
+  initSpectrumBindings();
+  initToolkitBindings();
+  initLiveRecorderBindings();
+  initGlobalDragAndVault();
   checkEngine();
 })();
