@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pi Dönüştürücü — MP4'ten MP3'e Şık ve Hızlı Ses Dönüştürücü</title>
-  <meta name="description" content="Pi Dönüştürücü ile MP4 videolarınızı saniyeler içinde yüksek kaliteli (320 kbps) MP3 ses dosyalarına çevirin, kırpın ve tek tıkla indirin." />
+  <title>Pi Dönüştürücü PRO STÜDYO — Video Kurgu, Ses Mastering &amp; Medya Üretim Merkezi</title>
+  <meta name="description" content="İçerik üreticileri ve editörler için profesyonel MP4-MP3 dönüştürücü, AI ses temizleme, 9:16 Reels video kurgu, video+müzik auto-ducking mikseri, spektrum video ve canlı kayıt stüdyosu." />
   <meta name="theme-color" content="#140A26" />
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,16 +13,16 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Tam Ekran Sürükle-Bırak Karşılama Katmanı -->
+  <!-- Tam Ekran Sürükle-Bırak Katmanı -->
   <div id="globalDropOverlay" class="global-drop-overlay" aria-hidden="true">
     <div class="global-drop-box">
       <img src="./assets/logo.svg" alt="Pi Dönüştürücü" class="overlay-logo" />
-      <h2>MP4 Dosyalarınızı Buraya Bırakın</h2>
-      <p>Pi Dönüştürücü dosyalarınızı anında listeye ekleyecek</p>
+      <h2>Medya Dosyalarınızı Bırakın</h2>
+      <p id="dropOverlayHint">Aktif stüdyo modülüne anında yüklenecek</p>
     </div>
   </div>
 
-  <!-- Arka Plan Piya Atmosfer Işıkları -->
+  <!-- Piya Atmosferik Işık Küreleri -->
   <div class="ambient-bg" aria-hidden="true">
     <div class="orb orb-purple"></div>
     <div class="orb orb-pink"></div>
@@ -32,32 +32,37 @@
   <!-- Üst Gezinme Çubuğu -->
   <header class="topbar">
     <div class="container topbar-inner">
-      <a href="./" class="brand" aria-label="Pi Dönüştürücü Ana Sayfa">
+      <a href="./" class="brand" aria-label="Pi Dönüştürücü Pro Stüdyo">
         <div class="brand-logo-wrap">
           <img src="./assets/logo.svg" alt="Pi Dönüştürücü Logo" class="brand-logo" />
         </div>
         <div class="brand-text">
           <div class="brand-title-row">
             <span class="brand-name">Pi Dönüştürücü</span>
-            <span class="brand-badge">PRO SES</span>
+            <span class="brand-badge">PRO STÜDYO 2.0</span>
           </div>
-          <span class="brand-sub">MP4'ten MP3'e Stüdyo Dönüştürücü</span>
+          <span class="brand-sub">Profesyonel Video Kurgu, Ses Mastering &amp; İçerik Üretim Üssü</span>
         </div>
       </a>
 
       <div class="topbar-actions">
-        <div id="engineBadge" class="engine-pill" title="Aktif Ses Dönüştürme Motoru">
+        <div id="engineBadge" class="engine-pill" title="Aktif Medya İşleme Motoru">
           <span class="pulse-dot"></span>
           <span id="engineBadgeText">Motor Hazırlanıyor...</span>
         </div>
 
-        <label class="auto-dl-pill" title="Açık olduğunda dönüşüm biter bitmez MP3 dosyanız otomatik olarak indirilir">
+        <label class="auto-dl-pill" title="Açık olduğunda her render/dönüşüm biter bitmez dosyanız otomatik olarak indirilir">
           <input type="checkbox" id="autoDownloadToggle" />
           <span class="switch-ui"></span>
           <span class="auto-dl-label">Otomatik İndir</span>
         </label>
 
-        <button id="themeToggleBtn" class="icon-btn" type="button" title="Gece / Gündüz Temasını Değiştir" aria-label="Temayı Değiştir">
+        <a href="#outputsVaultSection" id="vaultQuickBtn" class="vault-pill hidden" title="Tamamlanan tüm çıktılara git">
+          <span>⬇️ Çıktılarım</span>
+          <span id="vaultCountBadge" class="vault-count">0</span>
+        </a>
+
+        <button id="themeToggleBtn" class="icon-btn" type="button" title="Piya Gece / Gündüz Temasını Değiştir" aria-label="Temayı Değiştir">
           <svg id="iconSun" class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
@@ -71,205 +76,811 @@
   </header>
 
   <main class="container main-content">
-    <!-- Hero Başlık Bölümü -->
+    <!-- Kompakt Stüdyo Başlığı -->
     <section class="hero">
       <div class="hero-pill">
-        <span class="sparkle">✦</span>
-        <span>Piya Tasarım Çizgisi • Reklamsız &amp; Anında Direkt İndirme</span>
+        <span>✦ Piya Tasarım Ailesi • 6 Profesyonel Kurgu &amp; Mastering Aracı Tek Çatıda</span>
       </div>
       <h1 class="hero-title">
-        Videolarınızı Saniyeler İçinde
-        <span class="gradient-text">Kristal Netliğinde MP3'e</span>
-        Çevirin
+        İçerik Üreticileri İçin <span class="gradient-text">Tam Donanımlı Medya Stüdyosu</span>
       </h1>
       <p class="hero-desc">
-        MP4 dosyalarınızı yükleyin; <strong>320 kbps</strong> stüdyo kalitesi, ses kırpma, ses yükseltme ve otomatik kapak görseliyle tek tıkla cihazınıza indirin.
+        MP4→MP3 dönüşümünden <strong>AI ses temizleme &amp; 8D mastering</strong>'e, <strong>16:9→9:16 Reels kurgusundan</strong> otomatik konuşma kısmalı (<em>auto-ducking</em>) müzik mikserine kadar her şey tek tıkla elinizin altında.
       </p>
     </section>
 
-    <!-- Ana Dönüştürücü Kartı -->
-    <section class="converter-shell" aria-label="Dosya Yükleme ve Dönüştürme Paneli">
-      <!-- Kalite ve Genel Ayar Çubuğu -->
-      <div class="toolbar-bar">
-        <div class="toolbar-group">
-          <span class="toolbar-label">MP3 Ses Kalitesi:</span>
-          <div class="segmented-control" role="radiogroup" aria-label="MP3 Bitrate Kalitesi">
-            <button type="button" class="seg-btn" data-bitrate="128">
-              <span class="seg-main">128 kbps</span>
-              <span class="seg-sub">Standart</span>
-            </button>
-            <button type="button" class="seg-btn" data-bitrate="192">
-              <span class="seg-main">192 kbps</span>
-              <span class="seg-sub">Dengeli</span>
-            </button>
-            <button type="button" class="seg-btn" data-bitrate="256">
-              <span class="seg-main">256 kbps</span>
-              <span class="seg-sub">Yüksek</span>
-            </button>
-            <button type="button" class="seg-btn active" data-bitrate="320">
-              <span class="seg-main">320 kbps</span>
-              <span class="seg-sub gold-tag">Maksimum 🔥</span>
-            </button>
+    <!-- 6'lı Stüdyo Sekme Gezgini -->
+    <nav class="studio-tabs" role="tablist" aria-label="Stüdyo Modülleri">
+      <button type="button" class="studio-tab active" role="tab" aria-selected="true" data-tab="audio">
+        <span class="tab-emoji">🎵</span>
+        <span class="tab-txt">
+          <strong>Ses &amp; MP3 Stüdyosu</strong>
+          <small>Dönüştür • Mastering • Efekt</small>
+        </span>
+      </button>
+
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="video">
+        <span class="tab-emoji">🎬</span>
+        <span class="tab-txt">
+          <strong>Video Kurgu &amp; Reels</strong>
+          <small>9:16 • Renk • Filigran • GIF</small>
+        </span>
+      </button>
+
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="mixer">
+        <span class="tab-emoji">🔀</span>
+        <span class="tab-txt">
+          <strong>Birleştir &amp; Mikser</strong>
+          <small>Video+Müzik • Klip Birleştir</small>
+        </span>
+      </button>
+
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="spectrum">
+        <span class="tab-emoji">📊</span>
+        <span class="tab-txt">
+          <strong>Spektrum Video</strong>
+          <small>MP3 → 1080p Dalga Videosu</small>
+        </span>
+      </button>
+
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="toolkit">
+        <span class="tab-emoji">📸</span>
+        <span class="tab-txt">
+          <strong>Thumbnail &amp; Röntgen</strong>
+          <small>Kare Yakala • Codec Analiz</small>
+        </span>
+      </button>
+
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="recorder">
+        <span class="tab-emoji">🎙️</span>
+        <span class="tab-txt">
+          <strong>Canlı Kayıt</strong>
+          <small>Mikrofon &amp; 1080p Ekran</small>
+        </span>
+      </button>
+    </nav>
+
+    <!-- ======================================================================
+         SEKME 1: SES DÖNÜŞTÜRÜCÜ & PRO MASTERING STÜDYOSU
+         ====================================================================== -->
+    <section id="panel-audio" class="studio-panel active" role="tabpanel">
+      <div class="converter-shell">
+        <!-- Üst Hızlı Format, Bitrate & Mastering Çubuğu -->
+        <div class="toolbar-bar">
+          <div class="toolbar-group">
+            <span class="toolbar-label">Çıktı Formatı:</span>
+            <select id="audioGlobalFormat" class="studio-select select-pill">
+              <option value="mp3" selected>MP3 (Evrensel Müzik &amp; Ses)</option>
+              <option value="wav">WAV (Kayıpsız Stüdyo PCM)</option>
+              <option value="flac">FLAC (Kayıpsız Arşiv)</option>
+              <option value="m4a">M4A / AAC (Apple &amp; Mobil)</option>
+              <option value="ogg">OGG Vorbis (Oyun &amp; Web)</option>
+              <option value="opus">OPUS (Yüksek Verimli)</option>
+            </select>
+
+            <div id="audioBitrateGroup" class="segmented-control" role="radiogroup" aria-label="Ses Bitrate">
+              <button type="button" class="seg-btn" data-bitrate="128">
+                <span class="seg-main">128k</span>
+                <span class="seg-sub">Standart</span>
+              </button>
+              <button type="button" class="seg-btn" data-bitrate="192">
+                <span class="seg-main">192k</span>
+                <span class="seg-sub">Dengeli</span>
+              </button>
+              <button type="button" class="seg-btn" data-bitrate="256">
+                <span class="seg-main">256k</span>
+                <span class="seg-sub">Yüksek</span>
+              </button>
+              <button type="button" class="seg-btn active" data-bitrate="320">
+                <span class="seg-main">320k</span>
+                <span class="seg-sub gold-tag">Maksimum 🔥</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="toolbar-options">
+            <label class="chip-check" title="Videodan kapak görseli yakalayıp MP3 içine gömer">
+              <input type="checkbox" id="globalCoverCheck" checked />
+              <span>Kapak Göm</span>
+            </label>
+            <label class="chip-check" title="YouTube/Spotify yayın standardında ses yüksekliği dengeler">
+              <input type="checkbox" id="globalNormalizeCheck" />
+              <span>Yayın Dengele (LUFS)</span>
+            </label>
+            <label class="chip-check" title="Konuşma arasındaki uzun sessizlikleri ve boşlukları otomatik keser">
+              <input type="checkbox" id="globalSilenceCheck" />
+              <span>Sessizlikleri Kes ✂️</span>
+            </label>
           </div>
         </div>
 
-        <div class="toolbar-options">
-          <label class="chip-check" title="Videodan otomatik kapak fotoğrafı yakalayıp MP3 dosyasına gömer">
-            <input type="checkbox" id="globalCoverCheck" checked />
-            <span>Kapak Görseli Göm</span>
-          </label>
-          <label class="chip-check" title="Kısık veya dengesiz sesli videolarda ses seviyesini otomatik dengeler">
-            <input type="checkbox" id="globalNormalizeCheck" />
-            <span>Akıllı Ses Dengele</span>
-          </label>
+        <!-- Tek Tık Profesyonel Ses Efekt / Mastering Şeridi -->
+        <div class="preset-strip">
+          <span class="preset-strip-label">🎛️ Tek Tık Stüdyo Efekti:</span>
+          <div id="audioGlobalPresets" class="preset-pills">
+            <button type="button" class="preset-pill active" data-preset="clean">✨ Orijinal Temiz</button>
+            <button type="button" class="preset-pill" data-preset="podcast">🎙️ Podcast &amp; Seslendirme</button>
+            <button type="button" class="preset-pill" data-preset="bass_boost">🔊 Bas Güçlendirici</button>
+            <button type="button" class="preset-pill" data-preset="slowed_reverb">🌙 Slowed + Reverb</button>
+            <button type="button" class="preset-pill" data-preset="nightcore">⚡ Nightcore</button>
+            <button type="button" class="preset-pill" data-preset="surround_8d">🎧 8D Surround</button>
+            <button type="button" class="preset-pill" data-preset="vocal_cut">🎤 Vokal Kısıcı (Karaoke)</button>
+            <button type="button" class="preset-pill" data-preset="lofi">📻 Lo-Fi Radyo</button>
+          </div>
+        </div>
+
+        <!-- Sürükle-Bırak Alanı -->
+        <div id="audioDropZone" class="drop-zone" tabindex="0" role="button">
+          <input
+            type="file"
+            id="audioFileInput"
+            accept=".mp4,.mkv,.mov,.webm,.avi,.m4v,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,video/*,audio/*"
+            multiple
+            hidden
+          />
+          <div class="drop-icon-ring">
+            <svg class="drop-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M9 18V5l12-2v13"></path>
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="18" cy="16" r="3"></circle>
+            </svg>
+            <span class="format-floating-tag format-mp4">MP4/SES</span>
+            <span class="format-floating-tag format-mp3">320K PRO</span>
+          </div>
+          <h2 class="drop-title">MP4 Video veya Ses Dosyalarınızı Buraya Bırakın</h2>
+          <p class="drop-subtitle">
+            Tekli veya çoklu dosya yükleyin • Canlı ses dalgası (waveform) üzerinde kırpın, gürültü temizleyin ve tek tıkla indirin
+          </p>
+          <div class="drop-cta-row">
+            <button type="button" id="audioSelectBtn" class="btn btn-primary btn-lg">
+              <span>+ Video / Ses Dosyası Seç</span>
+            </button>
+          </div>
+          <div class="supported-pills">
+            <span>✓ Canlı Dalga Formu Kırpıcı</span>
+            <span>✓ AI Dip Gürültü Temizleme</span>
+            <span>✓ Hız &amp; Yarı-Ton Pitch</span>
+            <span>✓ 3-Band EQ &amp; ID3 Kapak</span>
+          </div>
+        </div>
+
+        <!-- Kuyruk Üst Çubuğu -->
+        <div id="audioQueueHeader" class="queue-header hidden">
+          <div class="queue-summary">
+            <span id="audioQueueCount" class="count-pill">0 Dosya</span>
+            <span id="audioQueueStatus" class="queue-status-text">Hazır</span>
+          </div>
+          <div class="queue-actions">
+            <button type="button" id="audioAddMoreBtn" class="btn btn-ghost btn-sm">+ Dosya Ekle</button>
+            <button type="button" id="audioConvertAllBtn" class="btn btn-primary btn-sm">
+              <span id="audioConvertAllText">Tümünü İşle &amp; Dönüştür</span>
+            </button>
+            <button type="button" id="audioDownloadZipBtn" class="btn btn-amber btn-sm hidden">
+              ⬇️ Tümünü İndir (.ZIP)
+            </button>
+            <button type="button" id="audioClearBtn" class="btn btn-subtle btn-sm">Temizle</button>
+          </div>
+        </div>
+
+        <!-- Kuyruktaki Ses/MP4 Kartları -->
+        <div id="audioFileList" class="file-list" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SEKME 2: VİDEO KURGU, REELS 9:16, RENK, FİLİGRAN & GIF STÜDYOSU
+         ====================================================================== -->
+    <section id="panel-video" class="studio-panel" role="tabpanel">
+      <div class="converter-shell">
+        <div id="videoEmptyDrop" class="drop-zone" tabindex="0" role="button">
+          <input type="file" id="videoFileInput" accept="video/*,.mp4,.mkv,.mov,.webm,.avi,.m4v" hidden />
+          <div class="drop-icon-ring">
+            <svg class="drop-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="2" y="4" width="20" height="16" rx="3"></rect>
+              <polygon points="10 9 15 12 10 15 10 9"></polygon>
+            </svg>
+            <span class="format-floating-tag format-mp4">16:9 / 9:16</span>
+            <span class="format-floating-tag format-mp3">KURGU</span>
+          </div>
+          <h2 class="drop-title">Kurgulanacak Videoyu Seçin veya Sürükleyin</h2>
+          <p class="drop-subtitle">
+            TikTok/Reels 9:16 bulanık arka plan dönüştürücü, boyut küçültme (Discord/WP), renk filtresi, hız, yazı/logo filigran, SRT altyazı ve HD GIF
+          </p>
+          <button type="button" id="videoSelectBtn" class="btn btn-primary btn-lg">+ Video Dosyası Seç</button>
+        </div>
+
+        <!-- Video Yüklendiğinde Açılan Tam Kurgu Tezgâhı -->
+        <div id="videoWorkspace" class="workspace-grid hidden">
+          <!-- Sol: Canlı Video Monitörü & Kesme -->
+          <div class="monitor-col">
+            <div class="monitor-header">
+              <div>
+                <strong id="vidLoadedName" class="loaded-title">video.mp4</strong>
+                <div id="vidLoadedBadges" class="meta-chips" style="margin-top:4px;"></div>
+              </div>
+              <button type="button" id="vidChangeFileBtn" class="btn btn-ghost btn-sm">Başka Video Seç</button>
+            </div>
+
+            <div class="video-stage-wrap">
+              <video id="vidMonitor" class="video-monitor" controls playsinline></video>
+            </div>
+
+            <div class="trim-bar-box">
+              <div class="studio-title">
+                <span>✂️ Hassas Kesme (Başlangıç &amp; Bitiş)</span>
+                <button type="button" id="vidResetTrimBtn" class="btn btn-subtle btn-sm" style="padding:3px 8px;">Sıfırla</button>
+              </div>
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label>Başlangıç (dk:sn)</label>
+                  <div class="inline-row">
+                    <input type="text" id="vidTrimStart" class="studio-input" value="00:00" />
+                    <button type="button" id="vidMarkStartBtn" class="btn btn-ghost btn-sm" title="Şu anki kareyi başlangıç yap">📍 Buradan</button>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label>Bitiş (dk:sn)</label>
+                  <div class="inline-row">
+                    <input type="text" id="vidTrimEnd" class="studio-input" value="00:00" />
+                    <button type="button" id="vidMarkEndBtn" class="btn btn-ghost btn-sm" title="Şu anki kareyi bitiş yap">🏁 Buraya</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label>Çıktı Dosya Adı</label>
+              <div class="filename-input-wrap" style="max-width:100%;">
+                <input type="text" id="vidOutputName" class="filename-input" value="kurgu-video" />
+                <span id="vidExtLabel" class="ext-badge">.mp4</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sağ: Profesyonel Video Kurgu Kontrolleri -->
+          <div class="controls-col">
+            <div class="control-card">
+              <h4 class="studio-title">📱 Format, Sosyal Medya Oranı &amp; Sıkıştırma</h4>
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label>Çıktı Türü</label>
+                  <select id="vidFormat" class="studio-select">
+                    <option value="mp4" selected>MP4 (H.264 • Her Yerde Açılır)</option>
+                    <option value="gif">Hareketli HD GIF (Meme / Discord)</option>
+                    <option value="webm">WEBM (VP9 Web Optimize)</option>
+                    <option value="mov">MOV (Apple / Final Cut)</option>
+                    <option value="mkv">MKV (Yüksek Arşiv)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label>Sosyal Medya Kadrajı (En-Boy)</label>
+                  <select id="vidAspect" class="studio-select">
+                    <option value="original" selected>Orijinal Kadrajı Koru</option>
+                    <option value="9:16_blur">📱 9:16 Reels/TikTok (Bulanık Arka Planlı)</option>
+                    <option value="9:16_crop">📱 9:16 Reels/TikTok (Tam Ekran Kırp)</option>
+                    <option value="1:1_crop">🟦 1:1 Kare (Instagram Gönderi)</option>
+                    <option value="16:9_pad">📺 16:9 Yatay (YouTube Sinema)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="three-col-fields">
+                <div class="field-group">
+                  <label>Çözünürlük</label>
+                  <select id="vidResolution" class="studio-select">
+                    <option value="0" selected>Orijinal</option>
+                    <option value="2160">4K Ultra HD</option>
+                    <option value="1080">1080p Full HD</option>
+                    <option value="720">720p HD</option>
+                    <option value="480">480p Hızlı</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label>Kare Hızı (FPS)</label>
+                  <select id="vidFps" class="studio-select">
+                    <option value="0" selected>Orijinal FPS</option>
+                    <option value="60">60 FPS Akıcı</option>
+                    <option value="30">30 FPS Standart</option>
+                    <option value="24">24 FPS Sinema</option>
+                    <option value="15">15 FPS (GIF)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label>Boyut / Kalite (CRF)</label>
+                  <select id="vidCrf" class="studio-select">
+                    <option value="18">Stüdyo Maksimum</option>
+                    <option value="22" selected>Yüksek Kalite</option>
+                    <option value="26">Dengeli Küçük Boyut</option>
+                    <option value="31">Maksimum Küçült (WP/Discord)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-card">
+              <h4 class="studio-title">🎨 Sinematik Renk (LUT), Hız &amp; Yön</h4>
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label>Hazır Renk Filtresi</label>
+                  <select id="vidColorPreset" class="studio-select">
+                    <option value="none" selected>Orijinal Renkler</option>
+                    <option value="cinematic">🎬 Sinematik (Teal &amp; Warm)</option>
+                    <option value="piya_neon">💜 Piya Cyberpunk Neon</option>
+                    <option value="hdr_vivid">☀️ Canlı &amp; Keskin HDR</option>
+                    <option value="vintage">🎞️ Vintage 90'lar Film</option>
+                    <option value="noir">🖤 Siyah-Beyaz Noir</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label>Oynatma Hızı (Slow-Mo / Hızlı)</label>
+                  <select id="vidSpeed" class="studio-select">
+                    <option value="0.5">0.5x (Yarı Hız Slow-Mo)</option>
+                    <option value="0.75">0.75x (Akıcı Yavaş)</option>
+                    <option value="1" selected>1.0x (Normal Hız)</option>
+                    <option value="1.25">1.25x (Akıcı Hızlı)</option>
+                    <option value="1.5">1.5x (Dinamik Kurgu)</option>
+                    <option value="2">2.0x (İki Kat Hızlı)</option>
+                    <option value="3">3.0x (Timelapse)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="three-col-fields">
+                <div class="field-group">
+                  <label>Döndür</label>
+                  <select id="vidRotate" class="studio-select">
+                    <option value="0" selected>Döndürme Yok</option>
+                    <option value="90">90° Sağa Döndür</option>
+                    <option value="180">180° Ters Çevir</option>
+                    <option value="270">90° Sola Döndür</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label>Doygunluk: <span id="vidSatVal">1.0x</span></label>
+                  <input type="range" id="vidSat" min="0" max="2" step="0.05" value="1" />
+                </div>
+                <div class="field-group">
+                  <label>Keskinlik: <span id="vidSharpVal">0</span></label>
+                  <input type="range" id="vidSharp" min="0" max="1.8" step="0.2" value="0" />
+                </div>
+              </div>
+
+              <div class="inline-checks">
+                <label class="chip-check"><input type="checkbox" id="vidHflip" /> <span>↔️ Yatay Aynala</span></label>
+                <label class="chip-check"><input type="checkbox" id="vidMute" /> <span>🔇 Sesi Kaldır (B-Roll)</span></label>
+                <label class="chip-check"><input type="checkbox" id="vidDenoise" /> <span>🎙️ Dip Gürültü Sil</span></label>
+                <label class="chip-check"><input type="checkbox" id="vidNorm" /> <span>🔊 Sesi Dengele</span></label>
+              </div>
+            </div>
+
+            <div class="control-card">
+              <h4 class="studio-title">🏷️ Yazı Filigranı, PNG Logo &amp; SRT Altyazı Gömme</h4>
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label>Ekrana Yazı / Kanal Adı Yaz (İsteğe Bağlı)</label>
+                  <input type="text" id="vidWatermarkText" class="studio-input" placeholder="Örn: @piya_official" />
+                </div>
+                <div class="field-group">
+                  <label>Yazı Konumu</label>
+                  <select id="vidWatermarkPos" class="studio-select">
+                    <option value="bottom_right" selected>Sağ Alt Köşe</option>
+                    <option value="bottom_center">Alt Orta</option>
+                    <option value="bottom_left">Sol Alt Köşe</option>
+                    <option value="top_right">Sağ Üst Köşe</option>
+                    <option value="top_left">Sol Üst Köşe</option>
+                    <option value="center">Tam Merkez</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label>PNG Logo Filigranı Ekle</label>
+                  <input type="file" id="vidLogoInput" accept="image/png,image/jpeg,image/webp" hidden />
+                  <button type="button" id="vidLogoBtn" class="btn btn-ghost btn-sm" style="width:100%;">🖼️ Logo Görseli Seç (Yok)</button>
+                </div>
+                <div class="field-group">
+                  <label>.SRT Altyazı Dosyasını Videoya Göm</label>
+                  <input type="file" id="vidSrtInput" accept=".srt" hidden />
+                  <button type="button" id="vidSrtBtn" class="btn btn-ghost btn-sm" style="width:100%;">💬 .SRT Altyazı Seç (Yok)</button>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" id="vidRenderBtn" class="btn btn-primary btn-lg" style="width:100%;">
+              🚀 Videoyu Kurgula ve Çıktı Üret
+            </button>
+
+            <div id="vidJobFeedback"></div>
+          </div>
         </div>
       </div>
+    </section>
 
-      <!-- Dosya Yükleme / Sürükle-Bırak Alanı -->
-      <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="MP4 Dosyası Seç veya Sürükle Bırak">
-        <input
-          type="file"
-          id="fileInput"
-          accept=".mp4,video/mp4,.m4v,.mov,.webm,.mkv,video/*"
-          multiple
-          hidden
-        />
-        <div class="drop-icon-ring">
-          <svg class="drop-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="17 8 12 3 7 8"></polyline>
-            <line x1="12" y1="3" x2="12" y2="15"></line>
-          </svg>
-          <span class="format-floating-tag format-mp4">MP4</span>
-          <span class="format-floating-tag format-mp3">MP3</span>
-        </div>
-
-        <h2 class="drop-title">MP4 Dosyanızı Seçin veya Buraya Sürükleyin</h2>
-        <p class="drop-subtitle">
-          Tek seferde bir veya birden fazla video ekleyebilirsiniz • <kbd>Ctrl</kbd> + <kbd>V</kbd> ile yapıştırma desteklenir
-        </p>
-
-        <div class="drop-cta-row">
-          <button type="button" id="selectFilesBtn" class="btn btn-primary btn-lg">
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M12 5v14M5 12h14"></path>
-            </svg>
-            <span>MP4 Dosyası Seç</span>
+    <!-- ======================================================================
+         SEKME 3: BİRLEŞTİRİCİ & VİDEO + MÜZİK (AUTO-DUCKING) MİKSERİ
+         ====================================================================== -->
+    <section id="panel-mixer" class="studio-panel" role="tabpanel">
+      <div class="converter-shell">
+        <div class="submode-bar">
+          <button type="button" class="submode-btn active" data-mixmode="video_audio_mix">
+            🎬+🎵 Videoya Müzik / Dublaj Ekle (Auto-Ducking)
+          </button>
+          <button type="button" class="submode-btn" data-mixmode="concat_video">
+            🎞️ Çoklu Video Klip Birleştirici
+          </button>
+          <button type="button" class="submode-btn" data-mixmode="concat_audio">
+            🎶 Çoklu Ses / MP3 Birleştirici (Crossfade)
           </button>
         </div>
 
-        <div class="supported-pills">
-          <span>✓ MP4 → MP3</span>
-          <span>✓ Türkçe Karakter Uyumlu</span>
-          <span>✓ Ses Kırpma &amp; Yükseltme</span>
-          <span>✓ Tek Tıkla Direkt İndirme</span>
+        <!-- Alt Mod A: Video + Müzik Mikseri -->
+        <div id="mixSubVideoAudio" class="mix-subpanel">
+          <div class="two-col-cards">
+            <div class="slot-upload-card">
+              <h4>1. Kaynak Video Dosyası</h4>
+              <p>Üzerine müzik veya seslendirme eklenecek videoyu seçin</p>
+              <input type="file" id="mixVidInput" accept="video/*,.mp4,.mov,.mkv,.webm" hidden />
+              <button type="button" id="mixVidBtn" class="btn btn-ghost btn-md">+ Video Seç</button>
+              <div id="mixVidInfo" class="slot-status">Henüz video seçilmedi</div>
+            </div>
+
+            <div class="slot-upload-card">
+              <h4>2. Arka Plan Müziği veya Dublaj Sesi</h4>
+              <p>MP3, WAV, M4A veya başka bir videonun sesini seçin</p>
+              <input type="file" id="mixAudInput" accept="audio/*,video/*,.mp3,.wav,.flac,.m4a,.mp4" hidden />
+              <button type="button" id="mixAudBtn" class="btn btn-ghost btn-md">+ Müzik / Ses Seç</button>
+              <div id="mixAudInfo" class="slot-status">Henüz müzik seçilmedi</div>
+            </div>
+          </div>
+
+          <div class="control-card" style="margin-top:16px;">
+            <h4 class="studio-title">🎚️ Stüdyo Ses Miksaj Ayarları</h4>
+            <div class="three-col-fields">
+              <div class="field-group">
+                <label>Miksaj Davranışı</label>
+                <select id="mixBehavior" class="studio-select">
+                  <option value="mix" selected>Orijinal Video Sesi + Müziği Karıştır</option>
+                  <option value="replace">Orijinal Sesi Sil (Sadece Yeni Müzik)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label>Video Konuşma Sesi: <span id="mixVidVolVal">%100</span></label>
+                <input type="range" id="mixVidVol" min="0" max="200" step="5" value="100" />
+              </div>
+              <div class="field-group">
+                <label>Eklenen Müzik Sesi: <span id="mixAudVolVal">%35</span></label>
+                <input type="range" id="mixAudVol" min="5" max="200" step="5" value="35" />
+              </div>
+            </div>
+
+            <div class="two-col-fields" style="margin-top:10px;align-items:center;">
+              <div class="inline-checks">
+                <label class="chip-check" title="Videodaki kişi konuşmaya başladığında arka plan müziğini otomatik kısar, sustuğunda yükseltir!">
+                  <input type="checkbox" id="mixAutoDuck" checked />
+                  <span>🎙️ Akıllı Otomatik Müzik Kısma (YouTuber Auto-Ducking)</span>
+                </label>
+                <label class="chip-check">
+                  <input type="checkbox" id="mixFadeEnd" checked />
+                  <span>📉 Video Sonunda Müziği Yumuşak Bitir</span>
+                </label>
+              </div>
+
+              <div class="field-group">
+                <label>Çıktı Video Adı</label>
+                <div class="filename-input-wrap" style="max-width:100%;">
+                  <input type="text" id="mixOutName" class="filename-input" value="miksajli-video" />
+                  <span class="ext-badge">.mp4</span>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" id="mixRunBtn" class="btn btn-primary btn-lg" style="width:100%;margin-top:14px;">
+              🎬 Video ve Müziği Birleştir
+            </button>
+            <div id="mixJobFeedback"></div>
+          </div>
+        </div>
+
+        <!-- Alt Mod B & C: Çoklu Video veya Çoklu Ses Birleştirici -->
+        <div id="mixSubConcat" class="mix-subpanel hidden">
+          <div class="control-card">
+            <div class="studio-title">
+              <span id="concatHeading">🎞️ Birleştirilecek Dosyalar (Sıralamayı Yukarı/Aşağı Değiştirebilirsiniz)</span>
+              <div>
+                <input type="file" id="concatFilesInput" multiple hidden />
+                <button type="button" id="concatAddBtn" class="btn btn-primary btn-sm">+ Klip / Dosya Ekle</button>
+              </div>
+            </div>
+
+            <div id="concatList" class="concat-list">
+              <p class="empty-hint">En az 2 dosya ekleyin; eklediğiniz sırayla tek bir dosyada birleştirilir.</p>
+            </div>
+
+            <div class="three-col-fields" style="margin-top:14px;">
+              <div id="concatVideoOrientWrap" class="field-group">
+                <label>Hedef Video Boyutu</label>
+                <select id="concatVideoOrient" class="studio-select">
+                  <option value="16:9" selected>16:9 Yatay (1920x1080 Full HD)</option>
+                  <option value="9:16">9:16 Dikey Reels/TikTok (1080x1920)</option>
+                  <option value="1:1">1:1 Kare (1080x1080)</option>
+                </select>
+              </div>
+
+              <div id="concatAudioOptsWrap" class="field-group hidden">
+                <label>Şarkılar Arası Yumuşak Geçiş (Crossfade)</label>
+                <select id="concatCrossfade" class="studio-select">
+                  <option value="0" selected>Keskin Geçiş (0 sn)</option>
+                  <option value="1.5">1.5 Saniye Yumuşak Geçiş</option>
+                  <option value="3">3 Saniye DJ Crossfade</option>
+                </select>
+              </div>
+
+              <div id="concatAudioFmtWrap" class="field-group hidden">
+                <label>Çıktı Ses Formatı</label>
+                <select id="concatAudioFmt" class="studio-select">
+                  <option value="mp3" selected>MP3 (320 kbps)</option>
+                  <option value="wav">WAV (Kayıpsız)</option>
+                  <option value="flac">FLAC (Kayıpsız)</option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label>Birleşik Çıktı Adı</label>
+                <div class="filename-input-wrap" style="max-width:100%;">
+                  <input type="text" id="concatOutName" class="filename-input" value="birlesik-medya" />
+                  <span id="concatExtBadge" class="ext-badge">.mp4</span>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" id="concatRunBtn" class="btn btn-primary btn-lg" style="width:100%;margin-top:14px;">
+              🔗 Tümünü Tek Dosyada Birleştir
+            </button>
+            <div id="concatJobFeedback"></div>
+          </div>
         </div>
       </div>
+    </section>
 
-      <!-- Kuyruk Üst İşlem Çubuğu (Dosya Eklendiğinde Görünür) -->
-      <div id="queueHeader" class="queue-header hidden">
-        <div class="queue-summary">
-          <span id="queueCountBadge" class="count-pill">0 Dosya</span>
-          <span id="queueStatusSummary" class="queue-status-text">Dönüştürmeye hazır</span>
+    <!-- ======================================================================
+         SEKME 4: SPEKTRUM VİDEO ÜRETİCİ (MP3 -> 1080p YouTube / Reels)
+         ====================================================================== -->
+    <section id="panel-spectrum" class="studio-panel" role="tabpanel">
+      <div class="converter-shell">
+        <div class="two-col-cards">
+          <div class="slot-upload-card">
+            <h4>1. Ses veya Müzik Dosyası (Zorunlu)</h4>
+            <p>MP3, WAV, FLAC, M4A veya video dosyası seçin</p>
+            <input type="file" id="specAudInput" accept="audio/*,video/*,.mp3,.wav,.flac,.m4a,.mp4" hidden />
+            <button type="button" id="specAudBtn" class="btn btn-primary btn-md">+ Ses / Müzik Seç</button>
+            <div id="specAudInfo" class="slot-status">Henüz ses seçilmedi</div>
+          </div>
+
+          <div class="slot-upload-card">
+            <h4>2. Kapak / Arka Plan Görseli (İsteğe Bağlı)</h4>
+            <p>Yüklerseniz arkada bulanık atmosfer + ortada albüm kapağı oluşturur</p>
+            <input type="file" id="specImgInput" accept="image/*" hidden />
+            <button type="button" id="specImgBtn" class="btn btn-ghost btn-md">+ Kapak Görseli Seç</button>
+            <div id="specImgInfo" class="slot-status">Varsayılan Piya Gece Teması</div>
+          </div>
         </div>
 
+        <div class="control-card" style="margin-top:16px;">
+          <h4 class="studio-title">📊 1080p Ses Dalgası Videosu Tasarımı</h4>
+          <div class="three-col-fields">
+            <div class="field-group">
+              <label>Platform Boyutu</label>
+              <select id="specAspect" class="studio-select">
+                <option value="16:9" selected>📺 16:9 YouTube (1920x1080)</option>
+                <option value="9:16">📱 9:16 Reels / TikTok (1080x1920)</option>
+                <option value="1:1">🟦 1:1 Instagram (1080x1080)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>Dalga Görsel Stili</label>
+              <select id="specStyle" class="studio-select">
+                <option value="bars" selected>📊 Frekans Çubukları (Equalizer Bars)</option>
+                <option value="cline">〰️ Neon Simetrik Ses Dalgası</option>
+                <option value="p2p">⚡ Stüdyo Nabız Çizgisi</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>Renk Teması</label>
+              <select id="specTheme" class="studio-select">
+                <option value="piya_neon" selected>💜 Piya Neon (Camgöbeği • Mor • Pembe)</option>
+                <option value="gold_fire">🔥 Altın &amp; Ateş</option>
+                <option value="emerald">💚 Zümrüt &amp; Okyanus</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="three-col-fields" style="margin-top:10px;">
+            <div class="field-group">
+              <label>Ekranda Görünecek Şarkı / Bölüm Adı</label>
+              <input type="text" id="specTitle" class="studio-input" placeholder="Örn: Gece Yolculuğu (Official Audio)" />
+            </div>
+            <div class="field-group">
+              <label>Sanatçı / Kanal Adı</label>
+              <input type="text" id="specArtist" class="studio-input" placeholder="Örn: Piya Music Studio" />
+            </div>
+            <div class="field-group">
+              <label>Çıktı Video Adı</label>
+              <div class="filename-input-wrap" style="max-width:100%;">
+                <input type="text" id="specOutName" class="filename-input" value="spektrum-video" />
+                <span class="ext-badge">.mp4</span>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" id="specRunBtn" class="btn btn-primary btn-lg" style="width:100%;margin-top:14px;">
+            ✨ 1080p Ses Dalgası Videosu Üret
+          </button>
+          <div id="specJobFeedback"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SEKME 5: THUMBNAIL KARE YAKALAYICI & MEDYA TEKNİK RÖNTGENİ
+         ====================================================================== -->
+    <section id="panel-toolkit" class="studio-panel" role="tabpanel">
+      <div class="converter-shell">
+        <div id="toolEmptyDrop" class="drop-zone" tabindex="0" role="button">
+          <input type="file" id="toolFileInput" accept="video/*,audio/*,.mp4,.mkv,.mov,.webm,.mp3,.wav,.flac,.m4a" hidden />
+          <div class="drop-icon-ring">
+            <svg class="drop-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+          </div>
+          <h2 class="drop-title">Thumbnail Yakalamak veya Teknik Röntgen Çekmek İçin Dosya Seçin</h2>
+          <p class="drop-subtitle">
+            Videonun istediğiniz saniyesinden tam çözünürlüklü PNG/JPG kapak fotoğrafı üretin ve gerçek Codec / Bitrate / FPS detaylarını inceleyin
+          </p>
+          <button type="button" id="toolSelectBtn" class="btn btn-primary btn-lg">+ Medya Dosyası Seç</button>
+        </div>
+
+        <div id="toolWorkspace" class="workspace-grid hidden">
+          <div class="monitor-col">
+            <div class="monitor-header">
+              <strong id="toolLoadedName" class="loaded-title">medya.mp4</strong>
+              <button type="button" id="toolChangeBtn" class="btn btn-ghost btn-sm">Başka Dosya Seç</button>
+            </div>
+            <div id="toolVideoWrap" class="video-stage-wrap">
+              <video id="toolVideo" class="video-monitor" controls playsinline></video>
+            </div>
+            <div class="control-card">
+              <h4 class="studio-title">📸 Yüksek Çözünürlüklü Kare / YouTube Thumbnail Yakala</h4>
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label>Kapak Üzerine Başlık Yazısı (İsteğe Bağlı)</label>
+                  <input type="text" id="toolHeadline" class="studio-input" placeholder="Örn: BÖLÜM #1 • EN İYİ ANLAR" />
+                </div>
+                <div class="field-group">
+                  <label>Canlılık Filtresi &amp; Format</label>
+                  <div class="inline-row">
+                    <select id="toolColor" class="studio-select">
+                      <option value="hdr_vivid" selected>☀️ Canlı &amp; Keskin Thumbnail</option>
+                      <option value="none">Orijinal Kare</option>
+                      <option value="cinematic">🎬 Sinematik</option>
+                      <option value="piya_neon">💜 Piya Neon</option>
+                    </select>
+                    <select id="toolImgFmt" class="studio-select" style="max-width:95px;">
+                      <option value="png" selected>PNG</option>
+                      <option value="jpg">JPG</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <button type="button" id="toolCaptureBtn" class="btn btn-primary btn-md" style="width:100%;margin-top:10px;">
+                📸 Şu Anki Kareyi Thumbnail Olarak İndir
+              </button>
+              <div id="toolJobFeedback"></div>
+            </div>
+          </div>
+
+          <div class="controls-col">
+            <div class="control-card">
+              <h4 class="studio-title">🔬 Medya Teknik Röntgeni (Codec, Bitrate &amp; Akış Analizi)</h4>
+              <div id="xrayGrid" class="xray-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SEKME 6: CANLI STÜDYO KAYDEDİCİ (MİKROFON & 1080p EKRAN KAYDI)
+         ====================================================================== -->
+    <section id="panel-recorder" class="studio-panel" role="tabpanel">
+      <div class="converter-shell">
+        <div class="two-col-cards">
+          <!-- Canlı Mikrofon Kaydedici -->
+          <div class="recorder-card">
+            <div class="rec-header">
+              <div>
+                <h3>🎙️ Stüdyo Mikrofon Ses Kaydedici</h3>
+                <p>Seslendirme, podcast veya vokal kaydedip tek tıkla AI gürültü temizleme &amp; MP3 mastering'e gönderin.</p>
+              </div>
+              <span id="micTimer" class="rec-timer">00:00</span>
+            </div>
+
+            <canvas id="micWaveCanvas" class="rec-canvas" width="520" height="110"></canvas>
+
+            <div class="rec-actions">
+              <button type="button" id="micStartBtn" class="btn btn-primary btn-md">🔴 Mikrofon Kaydını Başlat</button>
+              <button type="button" id="micStopBtn" class="btn btn-amber btn-md hidden">⏹️ Kaydı Bitir</button>
+            </div>
+
+            <div id="micResultBox" class="rec-result hidden">
+              <audio id="micPreviewAudio" controls class="audio-player-el"></audio>
+              <div class="rec-transfer-row">
+                <button type="button" id="micSendToStudioBtn" class="btn btn-primary btn-sm">
+                  🎛️ Ses &amp; MP3 Stüdyosuna Aktar (Gürültü Sil / 320k MP3 Yap)
+                </button>
+                <button type="button" id="micDirectDlBtn" class="btn btn-download btn-sm">
+                  ⬇️ Ham Kaydı İndir
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Canlı 1080p Ekran & Sistem Sesi Kaydedici -->
+          <div class="recorder-card">
+            <div class="rec-header">
+              <div>
+                <h3>🖥️ 1080p Ekran &amp; Sekme Video Kaydedici</h3>
+                <p>Programsız ekran/oyun/sekme görüntüsünü sistem sesiyle kaydedip hemen Video Kurguya veya MP3'e aktarın.</p>
+              </div>
+              <span id="scrTimer" class="rec-timer">00:00</span>
+            </div>
+
+            <div class="scr-preview-box">
+              <video id="scrLiveVideo" class="scr-video" muted playsinline></video>
+              <span id="scrPlaceholder" class="scr-placeholder">Ekran ön izlemesi kayıt başladığında burada görünür</span>
+            </div>
+
+            <div class="rec-actions">
+              <button type="button" id="scrStartBtn" class="btn btn-primary btn-md">🔴 Ekran Kaydını Başlat</button>
+              <button type="button" id="scrStopBtn" class="btn btn-amber btn-md hidden">⏹️ Ekran Kaydını Bitir</button>
+            </div>
+
+            <div id="scrResultBox" class="rec-result hidden">
+              <div class="rec-transfer-row">
+                <button type="button" id="scrSendToVideoBtn" class="btn btn-primary btn-sm">
+                  🎬 Video Kurguya Aktar (MP4 / 9:16 / GIF Yap)
+                </button>
+                <button type="button" id="scrSendToAudioBtn" class="btn btn-ghost btn-sm">
+                  🎵 Sadece Sesini MP3 Yap
+                </button>
+                <button type="button" id="scrDirectDlBtn" class="btn btn-download btn-sm">
+                  ⬇️ Ham Videoyu İndir
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TÜM MODÜLLER İÇİN ORTAK: TAMAMLANAN ÇIKTILAR & TOPLU İNDİRME KASASI
+         ====================================================================== -->
+    <section id="outputsVaultSection" class="vault-section hidden" aria-label="Tamamlanan Çıktılar ve İndirme Merkezi">
+      <div class="vault-header">
+        <div>
+          <h2 class="vault-title">⬇️ Üretilen Medyalar &amp; Rahat İndirme Merkezi</h2>
+          <p class="vault-sub">Bu oturumda ürettiğiniz tüm MP3, WAV, MP4, GIF ve Thumbnail çıktıları istediğiniz an tek tıkla veya toplu ZIP olarak indirilebilir.</p>
+        </div>
         <div class="queue-actions">
-          <button type="button" id="addMoreBtn" class="btn btn-ghost btn-sm">
-            + Dosya Ekle
+          <button type="button" id="vaultZipAllBtn" class="btn btn-amber btn-sm hidden">
+            📦 Tüm Çıktıları ZIP İndir
           </button>
-          <button type="button" id="convertAllBtn" class="btn btn-primary btn-sm">
-            <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <polygon points="5 3 19 12 5 21 5 3"></polygon>
-            </svg>
-            <span id="convertAllBtnText">Tümünü MP3'e Dönüştür</span>
-          </button>
-          <button type="button" id="downloadZipBtn" class="btn btn-amber btn-sm hidden" title="Dönüştürülen tüm MP3 dosyalarını tek bir ZIP paketi halinde indir">
-            <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span>Tümünü İndir (.ZIP)</span>
-          </button>
-          <button type="button" id="clearAllBtn" class="btn btn-subtle btn-sm" title="Listeyi Temizle">
-            Temizle
-          </button>
+          <button type="button" id="vaultClearBtn" class="btn btn-subtle btn-sm">Geçmişi Temizle</button>
         </div>
       </div>
-
-      <!-- Dosya Kartları Listesi -->
-      <div id="fileList" class="file-list" aria-live="polite"></div>
-    </section>
-
-    <!-- Özellik Kartları -->
-    <section class="features-grid" aria-label="Pi Dönüştürücü Özellikleri">
-      <article class="feature-card">
-        <div class="feature-icon icon-pink">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-        </div>
-        <h3>Zahmetsiz &amp; Rahat İndirme</h3>
-        <p>
-          Karmaşık yönlendirmeler veya beklemeler yok. Dönüşüm bittiği anda <strong>MP3 İndir</strong>, <strong>Klasör Seçerek Kaydet</strong> veya <strong>Otomatik İndir</strong> ile dosyanız anında elinizde.
-        </p>
-      </article>
-
-      <article class="feature-card">
-        <div class="feature-icon icon-purple">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M9 18V5l12-2v13"></path>
-            <circle cx="6" cy="18" r="3"></circle>
-            <circle cx="18" cy="16" r="3"></circle>
-          </svg>
-        </div>
-        <h3>Gerçek 320 kbps &amp; ID3 Kapak</h3>
-        <p>
-          Videonuzdan dilediğiniz kareyi otomatik kapak fotoğrafı olarak MP3'e gömer; şarkı adı, sanatçı ve albüm etiketlerini eksiksiz işler.
-        </p>
-      </article>
-
-      <article class="feature-card">
-        <div class="feature-icon icon-cyan">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-          </svg>
-        </div>
-        <h3>Ses Kırpma &amp; Güçlendirme</h3>
-        <p>
-          Videonun yalnızca istediğiniz saniyelerini kesin, kısık sesli videoları <strong>%200'e kadar</strong> yükseltin ve yumuşak giriş/çıkış (fade) ekleyin.
-        </p>
-      </article>
-    </section>
-
-    <!-- Nasıl Çalışır Kısa Adımlar -->
-    <section class="steps-banner">
-      <div class="step-item">
-        <span class="step-num">1</span>
-        <div>
-          <h4>MP4 Videonuzu Ekleyin</h4>
-          <p>Bilgisayarınızdan veya telefonunuzdan videonuzu sürükleyip bırakın.</p>
-        </div>
-      </div>
-      <div class="step-divider"></div>
-      <div class="step-item">
-        <span class="step-num">2</span>
-        <div>
-          <h4>Kalite ve Ayarları Seçin</h4>
-          <p>320 kbps seçin; dilerseniz sesi kırpın veya dosya adını düzenleyin.</p>
-        </div>
-      </div>
-      <div class="step-divider"></div>
-      <div class="step-item">
-        <span class="step-num">3</span>
-        <div>
-          <h4>Dinleyin ve Rahatça İndirin</h4>
-          <p>Ön dinleme oynatıcısıyla kontrol edin ve tek tıkla MP3 olarak kaydedin.</p>
-        </div>
-      </div>
+      <div id="vaultList" class="vault-list"></div>
     </section>
   </main>
 
@@ -277,13 +888,12 @@
     <div class="container footer-inner">
       <div class="footer-brand">
         <img src="./assets/logo.svg" alt="" class="footer-logo" />
-        <span><strong>Pi Dönüştürücü</strong> • Piya Tasarım Ailesi</span>
+        <span><strong>Pi Dönüştürücü PRO STÜDYO 2.0</strong> • Piya Tasarım Ailesi</span>
       </div>
-      <p class="footer-note">Tüm dönüşümler güvenli ve yüksek kaliteli MP3 (MPEG Audio Layer III) standardında gerçekleştirilir.</p>
+      <p class="footer-note">FFmpeg Stüdyo Motoru ile yerel, reklamsız, kayıpsız ve ultra hızlı medya işleme.</p>
     </div>
   </footer>
 
-  <!-- Bildirim Kutusu (Toast) -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script src="./app.js" defer></script>
