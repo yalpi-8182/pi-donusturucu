@@ -210,12 +210,17 @@ function broadcastJobUpdate(jobId) {
   if (!job || !clients || clients.size === 0) return;
 
   const data = `data: ${JSON.stringify(publicJobView(job))}\n\n`;
+  const finished = job.status === 'done' || job.status === 'error';
   for (const res of clients) {
     try {
       res.write(data);
+      if (finished) res.end();
     } catch (_) {
       clients.delete(res);
     }
+  }
+  if (finished) {
+    sseClients.delete(jobId);
   }
 }
 
@@ -450,7 +455,7 @@ async function executeAudioMasterJob(job, inputRecord, settings) {
   }
 
   // 3) Tek Tık Profesyonel Stüdyo Presetleri
-  let effectiveSpeed = Math.max(0.5, Math.min(2.0, Number(settings.speed) || 1.0));
+  let effectiveSpeed = 1.0;
   const pitchSemitones = Math.max(-12, Math.min(12, Number(settings.pitch) || 0));
 
   if (preset === 'podcast') {
@@ -938,18 +943,23 @@ async function executeMergeMixJob(job, inputRecords, settings) {
     const normFilters = [];
     const concatLabels = [];
 
+    let minClipDur = Infinity;
     for (let i = 0; i < inputRecords.length; i++) {
       const rec = inputRecords[i];
       const m = rec.probe || (await probeMedia(rec.path));
       if (!m.hasAudio) throw new Error(`"${rec.filename}" içinde ses kanalı bulunamadı.`);
-      totalDur += m.duration || 0;
+      const d = m.duration || 0;
+      totalDur += d;
+      if (d > 0 && d < minClipDur) minClipDur = d;
       args.push('-i', rec.path);
       normFilters.push(`[${i}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[a${i}]`);
       concatLabels.push(`[a${i}]`);
     }
 
     job.duration = Math.max(1, totalDur);
-    const crossfade = Math.max(0, Math.min(5, Number(settings.crossfade) || 0));
+    const reqCrossfade = Math.max(0, Math.min(5, Number(settings.crossfade) || 0));
+    const safeMaxXfade = Number.isFinite(minClipDur) ? Math.max(0, minClipDur - 0.25) : reqCrossfade;
+    const crossfade = reqCrossfade > 0 && safeMaxXfade >= 0.2 ? Math.min(reqCrossfade, safeMaxXfade) : 0;
 
     let finalGraph = '';
     if (crossfade > 0 && inputRecords.length >= 2) {
@@ -1530,13 +1540,28 @@ const server = http.createServer(async (req, res) => {
       const destPath = path.join(TEMP_DIR, `${fileId}${safeExt}`);
 
       const ws = fs.createWriteStream(destPath);
+      const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
       let bytes = 0;
+      let aborted = false;
       req.on('data', (c) => {
         bytes += c.length;
+        if (bytes > MAX_UPLOAD_BYTES && !aborted) {
+          aborted = true;
+          try { ws.destroy(); } catch (_) {}
+          safeUnlink(destPath);
+          if (!res.headersSent) sendJson(res, 413, { error: 'Dosya boyutu 2 GB sınırını aşıyor.' });
+          req.destroy();
+        }
+      });
+      req.on('aborted', () => {
+        aborted = true;
+        try { ws.destroy(); } catch (_) {}
+        safeUnlink(destPath);
       });
       req.pipe(ws);
 
       ws.on('finish', async () => {
+        if (aborted) return;
         if (bytes === 0) {
           safeUnlink(destPath);
           return sendJson(res, 400, { error: 'Yüklenen dosya boş.' });
@@ -1664,11 +1689,33 @@ const server = http.createServer(async (req, res) => {
       const inputPath = path.join(TEMP_DIR, `${fileId}${origExt}`);
 
       const ws = fs.createWriteStream(inputPath);
+      const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
       let bytes = 0;
-      req.on('data', (c) => (bytes += c.length));
+      let aborted = false;
+      req.on('data', (c) => {
+        bytes += c.length;
+        if (bytes > MAX_UPLOAD_BYTES && !aborted) {
+          aborted = true;
+          try { ws.destroy(); } catch (_) {}
+          safeUnlink(inputPath);
+          if (!res.headersSent) sendJson(res, 413, { error: 'Dosya boyutu 2 GB sınırını aşıyor.' });
+          req.destroy();
+        }
+      });
+      req.on('aborted', () => {
+        aborted = true;
+        try { ws.destroy(); } catch (_) {}
+        safeUnlink(inputPath);
+      });
+      ws.on('error', () => {
+        aborted = true;
+        safeUnlink(inputPath);
+        if (!res.headersSent) sendJson(res, 500, { error: 'Dosya diske kaydedilemedi.' });
+      });
       req.pipe(ws);
 
       ws.on('finish', async () => {
+        if (aborted) return;
         if (bytes === 0) {
           safeUnlink(inputPath);
           return sendJson(res, 400, { error: 'Yüklenen dosya boş.' });
@@ -1734,6 +1781,23 @@ const server = http.createServer(async (req, res) => {
       const jobId = pathname.slice('/api/job/'.length);
       const job = jobs.get(jobId);
       if (!job) return sendJson(res, 404, { error: 'İş kaydı bulunamadı.' });
+      return sendJson(res, 200, { ok: true, job: publicJobView(job) });
+    }
+
+    // 5b. Aktif İş İptal Etme
+    if (req.method === 'POST' && pathname.startsWith('/api/cancel/')) {
+      const jobId = pathname.slice('/api/cancel/'.length);
+      const job = jobs.get(jobId);
+      if (!job) return sendJson(res, 404, { error: 'İş kaydı bulunamadı.' });
+      if (job.proc) {
+        try { job.proc.kill('SIGTERM'); } catch (_) {}
+      }
+      if (job.status === 'queued' || job.status === 'processing') {
+        job.status = 'error';
+        job.error = 'İşlem kullanıcı tarafından iptal edildi.';
+        job.stage = 'İptal Edildi';
+        broadcastJobUpdate(jobId);
+      }
       return sendJson(res, 200, { ok: true, job: publicJobView(job) });
     }
 
@@ -1845,7 +1909,7 @@ const server = http.createServer(async (req, res) => {
     const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     const safePath = path.normalize(path.join(PUBLIC_DIR, relPath));
 
-    if (!safePath.startsWith(PUBLIC_DIR)) {
+    if (safePath !== PUBLIC_DIR && !safePath.startsWith(PUBLIC_DIR + path.sep)) {
       res.writeHead(403);
       return res.end('Erişim reddedildi');
     }
@@ -1870,6 +1934,21 @@ const server = http.createServer(async (req, res) => {
     else res.end();
   }
 });
+
+// Sunucu başlangıcında ve periyodik olarak 3 saatten eski sahipsiz temp dosyalarını temizle
+function cleanupOrphanTempFiles() {
+  const cutoff = Date.now() - 3 * 60 * 60 * 1000;
+  try {
+    for (const name of fs.readdirSync(TEMP_DIR)) {
+      const full = path.join(TEMP_DIR, name);
+      try {
+        const st = fs.statSync(full);
+        if (st.isFile() && st.mtimeMs < cutoff) safeUnlink(full);
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+cleanupOrphanTempFiles();
 
 // Otomatik geçici dosya temizliği (3 saatten eski kayıtlar)
 setInterval(() => {

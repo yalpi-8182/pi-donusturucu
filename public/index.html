@@ -9,8 +9,8 @@
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg?v=2.1" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=2.1" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="./styles.css?v=2.2" />
 </head>
 <body>
   <!-- Tam Ekran Sürükle-Bırak Katmanı -->
@@ -61,6 +61,11 @@
           <span>⬇️ Çıktılarım</span>
           <span id="vaultCountBadge" class="vault-count">0</span>
         </a>
+
+        <button id="guideOpenBtn" class="guide-top-btn" type="button" title="Hızlı Kullanım Kılavuzunu Başlat" aria-label="Kullanım Kılavuzu">
+          <span aria-hidden="true">📖</span>
+          <span>Kılavuz</span>
+        </button>
 
         <button id="themeToggleBtn" class="icon-btn" type="button" title="Piya Gece / Gündüz Temasını Değiştir" aria-label="Temayı Değiştir">
           <svg id="iconSun" class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -477,12 +482,18 @@
                 <div class="field-group">
                   <label>PNG Logo Filigranı Ekle</label>
                   <input type="file" id="vidLogoInput" accept="image/png,image/jpeg,image/webp" hidden />
-                  <button type="button" id="vidLogoBtn" class="btn btn-ghost btn-sm" style="width:100%;">🖼️ Logo Görseli Seç (Yok)</button>
+                  <div class="inline-row">
+                    <button type="button" id="vidLogoBtn" class="btn btn-ghost btn-sm" style="flex:1;">🖼️ Logo Görseli Seç (Yok)</button>
+                    <button type="button" id="vidLogoClearBtn" class="btn btn-subtle btn-sm hidden" title="Logoyu Kaldır" aria-label="Logoyu Kaldır">✕</button>
+                  </div>
                 </div>
                 <div class="field-group">
                   <label>.SRT Altyazı Dosyasını Videoya Göm</label>
                   <input type="file" id="vidSrtInput" accept=".srt" hidden />
-                  <button type="button" id="vidSrtBtn" class="btn btn-ghost btn-sm" style="width:100%;">💬 .SRT Altyazı Seç (Yok)</button>
+                  <div class="inline-row">
+                    <button type="button" id="vidSrtBtn" class="btn btn-ghost btn-sm" style="flex:1;">💬 .SRT Altyazı Seç (Yok)</button>
+                    <button type="button" id="vidSrtClearBtn" class="btn btn-subtle btn-sm hidden" title="Altyazıyı Kaldır" aria-label="Altyazıyı Kaldır">✕</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -750,7 +761,11 @@
             <div id="toolVideoWrap" class="video-stage-wrap">
               <video id="toolVideo" class="video-monitor" controls playsinline></video>
             </div>
-            <div class="control-card">
+            <div id="toolAudioWrap" class="control-card hidden">
+              <h4 class="studio-title">🎵 Ses Ön Dinleme</h4>
+              <audio id="toolAudio" controls class="audio-player-el"></audio>
+            </div>
+            <div id="toolCaptureCard" class="control-card">
               <h4 class="studio-title">📸 Yüksek Çözünürlüklü Kare / YouTube Thumbnail Yakala</h4>
               <div class="two-col-fields">
                 <div class="field-group">
@@ -894,8 +909,40 @@
     </div>
   </footer>
 
+  <!-- Adım Adım Hızlı Kullanım Kılavuzu Modalı -->
+  <div id="guideModal" class="guide-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="guideTitle" aria-hidden="true">
+    <div class="guide-card">
+      <div class="guide-header">
+        <div class="guide-header-left">
+          <span id="guideStepBadge" class="guide-step-badge">Adım 1 / 7</span>
+          <div id="guideDots" class="guide-dots" aria-hidden="true"></div>
+        </div>
+        <button type="button" id="guideCloseX" class="guide-close-x" title="Kılavuzu Kapat" aria-label="Kılavuzu Kapat">✕</button>
+      </div>
+
+      <div class="guide-body">
+        <div id="guideEmoji" class="guide-emoji" aria-hidden="true">✨</div>
+        <h3 id="guideTitle" class="guide-title">Pi Dönüştürücü Pro Stüdyo'ya Hoş Geldiniz</h3>
+        <p id="guideDesc" class="guide-desc"></p>
+        <ul id="guideBullets" class="guide-bullets"></ul>
+        <div id="guideTip" class="guide-tip"></div>
+      </div>
+
+      <div class="guide-footer">
+        <div class="guide-nav-row">
+          <button type="button" id="guidePrevBtn" class="btn btn-ghost btn-sm">← Geri</button>
+          <button type="button" id="guideNextBtn" class="btn btn-primary btn-sm">İleri →</button>
+          <button type="button" id="guideOkBtn" class="btn btn-download btn-sm">Anladım</button>
+        </div>
+        <button type="button" id="guideDontShowBtn" class="guide-dont-show-btn">
+          Bu tarayıcıda bir daha gösterme
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="./app.js?v=2.1" defer></script>
+  <script src="./app.js?v=2.2" defer></script>
 </body>
 </html>

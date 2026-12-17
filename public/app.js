@@ -42,7 +42,8 @@
       videoUpload: null,
       audioFile: null,
       audioUpload: null,
-      concatItems: [], // { id, file, upload }
+      concatVideoItems: [], // { id, file }
+      concatAudioItems: [], // { id, file }
     },
 
     // Sekme 4: Spektrum Video
@@ -194,6 +195,8 @@
     const isLight = theme === 'light';
     $('iconSun').classList.toggle('hidden', isLight);
     $('iconMoon').classList.toggle('hidden', !isLight);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isLight ? '#F9F7FC' : '#140A26');
   }
 
   async function checkEngine() {
@@ -203,13 +206,15 @@
         const data = await res.json();
         if (data && data.ffmpegAvailable) {
           state.serverFfmpegReady = true;
+          $('engineBadge').classList.remove('offline');
           $('engineBadgeText').textContent = 'FFmpeg Pro Stüdyo Motoru Hazır';
           return;
         }
       }
     } catch (_) {}
     state.serverFfmpegReady = false;
-    $('engineBadgeText').textContent = 'Tarayıcı İçi Ses Motoru Aktif';
+    $('engineBadge').classList.add('offline');
+    $('engineBadgeText').textContent = 'Sunucu Motoru Bağlanamadı';
   }
 
   // ==========================================================================
@@ -344,7 +349,13 @@
 
   async function triggerSaveAsForJob(jobId, desiredFilename, mimeType = 'audio/mpeg', ext = '.mp3', clientBlob = null) {
     if (!state.supportsSavePicker) {
-      triggerJobDownload(jobId, desiredFilename, clientBlob ? URL.createObjectURL(clientBlob) : '');
+      if (clientBlob) {
+        const tmpUrl = URL.createObjectURL(clientBlob);
+        triggerJobDownload(jobId, desiredFilename, tmpUrl);
+        setTimeout(() => URL.revokeObjectURL(tmpUrl), 12000);
+      } else {
+        triggerJobDownload(jobId, desiredFilename);
+      }
       return;
     }
     try {
@@ -579,7 +590,7 @@
   // Gerçek Ses Dalga Formu (Waveform) Çıkarıcı & İnteraktif Kırpma Çizici
   async function computeWaveformPeaks(file, barCount = 140) {
     if (file.size > 180 * 1024 * 1024) {
-      return generateFallbackPeaks(barCount, file.name);
+      return { peaks: generateFallbackPeaks(barCount, file.name), duration: 0 };
     }
     try {
       const buf = await file.arrayBuffer();
@@ -664,7 +675,8 @@
 
       ctx.fillStyle = inRange ? gradActive : 'rgba(143, 126, 179, 0.26)';
       ctx.beginPath();
-      ctx.roundRect(x, y, barW, bh, 2);
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, barW, bh, 2);
+      else ctx.rect(x, y, barW, bh);
       ctx.fill();
     }
 
@@ -1274,6 +1286,12 @@
     if (item.denoise !== 'off') {
       chips.push(`<span class="meta-chip">🛡️ AI Gürültü Sil</span>`);
     }
+    if (item.normalize) {
+      chips.push(`<span class="meta-chip">🔊 LUFS</span>`);
+    }
+    if (item.removeSilence) {
+      chips.push(`<span class="meta-chip">✂️ Sessizlik Kes</span>`);
+    }
     if (item.trimStart > 0.2 || (item.duration > 0 && item.trimEnd > 0 && item.trimEnd < item.duration - 0.4)) {
       chips.push(`<span class="meta-chip">✂️ ${formatTime(item.trimStart)}–${formatTime(item.trimEnd)}</span>`);
     }
@@ -1421,6 +1439,9 @@
       state.globalFormat = e.target.value;
       const lossless = state.globalFormat === 'wav' || state.globalFormat === 'flac';
       $('audioBitrateGroup').style.opacity = lossless ? '0.45' : '1';
+      document.querySelectorAll('#audioBitrateGroup .seg-btn').forEach((b) => {
+        b.disabled = lossless;
+      });
       for (const item of state.audioItems) {
         if (item.status === 'idle' || item.status === 'error') {
           item.format = state.globalFormat;
@@ -1459,20 +1480,35 @@
 
     $('globalCoverCheck').addEventListener('change', (e) => {
       state.embedCover = e.target.checked;
-      state.audioItems.forEach((i) => { if (i.status === 'idle') i.embedCover = state.embedCover; });
+      state.audioItems.forEach((i) => {
+        if (i.status === 'idle' || i.status === 'error') i.embedCover = state.embedCover;
+      });
     });
     $('globalNormalizeCheck').addEventListener('change', (e) => {
       state.normalizeAudio = e.target.checked;
-      state.audioItems.forEach((i) => { if (i.status === 'idle') i.normalize = state.normalizeAudio; });
+      state.audioItems.forEach((i) => {
+        if (i.status === 'idle' || i.status === 'error') {
+          i.normalize = state.normalizeAudio;
+          updateAudioCardMetaUI(i);
+        }
+      });
     });
     $('globalSilenceCheck').addEventListener('change', (e) => {
       state.removeSilence = e.target.checked;
-      state.audioItems.forEach((i) => { if (i.status === 'idle') i.removeSilence = state.removeSilence; });
+      state.audioItems.forEach((i) => {
+        if (i.status === 'idle' || i.status === 'error') {
+          i.removeSilence = state.removeSilence;
+          updateAudioCardMetaUI(i);
+        }
+      });
     });
 
     const inp = $('audioFileInput');
     $('audioSelectBtn').addEventListener('click', (e) => { e.stopPropagation(); inp.click(); });
     $('audioDropZone').addEventListener('click', () => inp.click());
+    $('audioDropZone').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); }
+    });
     $('audioAddMoreBtn').addEventListener('click', () => inp.click());
     inp.addEventListener('change', () => {
       if (inp.files && inp.files.length) {
@@ -1538,6 +1574,12 @@
 
     state.vidEditor.file = file;
     state.vidEditor.upload = null;
+    state.vidEditor.logoUpload = null;
+    state.vidEditor.srtUpload = null;
+    $('vidLogoBtn').textContent = '🖼️ Logo Görseli Seç (Yok)';
+    $('vidLogoClearBtn').classList.add('hidden');
+    $('vidSrtBtn').textContent = '💬 .SRT Altyazı Seç (Yok)';
+    $('vidSrtClearBtn').classList.add('hidden');
     state.vidEditor.localUrl = URL.createObjectURL(file);
 
     $('videoEmptyDrop').classList.add('hidden');
@@ -1565,6 +1607,9 @@
     const inp = $('videoFileInput');
     $('videoSelectBtn').addEventListener('click', (e) => { e.stopPropagation(); inp.click(); });
     $('videoEmptyDrop').addEventListener('click', () => inp.click());
+    $('videoEmptyDrop').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); }
+    });
     $('vidChangeFileBtn').addEventListener('click', () => inp.click());
     inp.addEventListener('change', () => {
       if (inp.files && inp.files[0]) {
@@ -1597,6 +1642,12 @@
 
     const logoInp = $('vidLogoInput');
     $('vidLogoBtn').addEventListener('click', () => logoInp.click());
+    $('vidLogoClearBtn').addEventListener('click', () => {
+      state.vidEditor.logoUpload = null;
+      logoInp.value = '';
+      $('vidLogoBtn').textContent = '🖼️ Logo Görseli Seç (Yok)';
+      $('vidLogoClearBtn').classList.add('hidden');
+    });
     logoInp.addEventListener('change', async () => {
       const f = logoInp.files && logoInp.files[0];
       if (!f) return;
@@ -1604,14 +1655,22 @@
         $('vidLogoBtn').textContent = '⏳ Logo yükleniyor...';
         state.vidEditor.logoUpload = await uploadFileToServer(f, 'image');
         $('vidLogoBtn').textContent = `✓ Logo: ${f.name.slice(0, 18)}`;
+        $('vidLogoClearBtn').classList.remove('hidden');
       } catch (err) {
         showToast(err.message);
         $('vidLogoBtn').textContent = '🖼️ Logo Görseli Seç (Yok)';
+        $('vidLogoClearBtn').classList.add('hidden');
       }
     });
 
     const srtInp = $('vidSrtInput');
     $('vidSrtBtn').addEventListener('click', () => srtInp.click());
+    $('vidSrtClearBtn').addEventListener('click', () => {
+      state.vidEditor.srtUpload = null;
+      srtInp.value = '';
+      $('vidSrtBtn').textContent = '💬 .SRT Altyazı Seç (Yok)';
+      $('vidSrtClearBtn').classList.add('hidden');
+    });
     srtInp.addEventListener('change', async () => {
       const f = srtInp.files && srtInp.files[0];
       if (!f) return;
@@ -1619,9 +1678,11 @@
         $('vidSrtBtn').textContent = '⏳ Altyazı yükleniyor...';
         state.vidEditor.srtUpload = await uploadFileToServer(f, 'subtitle');
         $('vidSrtBtn').textContent = `✓ SRT: ${f.name.slice(0, 18)}`;
+        $('vidSrtClearBtn').classList.remove('hidden');
       } catch (err) {
         showToast(err.message);
         $('vidSrtBtn').textContent = '💬 .SRT Altyazı Seç (Yok)';
+        $('vidSrtClearBtn').classList.add('hidden');
       }
     });
 
@@ -1702,6 +1763,7 @@
           $('concatAudioFmtWrap').classList.toggle('hidden', isVid);
           $('concatExtBadge').textContent = isVid ? '.mp4' : `.${$('concatAudioFmt').value}`;
           $('concatFilesInput').accept = isVid ? 'video/*,.mp4,.mov,.mkv,.webm' : 'audio/*,video/*,.mp3,.wav,.flac,.m4a,.mp4';
+          renderConcatList();
         }
       });
     });
@@ -1772,15 +1834,17 @@
     $('concatAddBtn').addEventListener('click', () => $('concatFilesInput').click());
     $('concatFilesInput').addEventListener('change', () => {
       const files = Array.from($('concatFilesInput').files || []);
+      const list = getActiveConcatList();
       for (const f of files) {
-        state.mixer.concatItems.push({ id: uid(), file: f });
+        list.push({ id: uid(), file: f });
       }
       $('concatFilesInput').value = '';
       renderConcatList();
     });
 
     $('concatRunBtn').addEventListener('click', async () => {
-      if (state.mixer.concatItems.length < 2) {
+      const list = getActiveConcatList();
+      if (list.length < 2) {
         showToast('Birleştirmek için en az 2 dosya eklemelisiniz.');
         return;
       }
@@ -1790,9 +1854,9 @@
 
       try {
         const ids = [];
-        for (let i = 0; i < state.mixer.concatItems.length; i++) {
-          fb.setProgress(`Dosyalar hazırlanıyor (${i + 1}/${state.mixer.concatItems.length})...`, 5 + i * 3);
-          const up = await uploadFileToServer(state.mixer.concatItems[i].file, 'media');
+        for (let i = 0; i < list.length; i++) {
+          fb.setProgress(`Dosyalar hazırlanıyor (${i + 1}/${list.length})...`, 5 + i * 3);
+          const up = await uploadFileToServer(list[i].file, 'media');
           ids.push(up.fileId);
         }
 
@@ -1819,38 +1883,45 @@
     });
   }
 
+  function getActiveConcatList() {
+    return state.mixer.submode === 'concat_video'
+      ? state.mixer.concatVideoItems
+      : state.mixer.concatAudioItems;
+  }
+
   function renderConcatList() {
     const box = $('concatList');
-    if (state.mixer.concatItems.length === 0) {
+    const list = getActiveConcatList();
+    if (list.length === 0) {
       box.innerHTML = '<p class="empty-hint">En az 2 dosya ekleyin; eklediğiniz sırayla tek bir dosyada birleştirilir.</p>';
       return;
     }
     box.innerHTML = '';
-    state.mixer.concatItems.forEach((entry, idx) => {
+    list.forEach((entry, idx) => {
       const row = document.createElement('div');
       row.className = 'concat-row';
       row.innerHTML = `
         <span>#${idx + 1} • ${escapeHtml(entry.file.name)} <small style="color:var(--text-muted)">(${formatBytes(entry.file.size)})</small></span>
         <div class="inline-row">
           <button type="button" class="btn btn-ghost btn-sm js-up" ${idx === 0 ? 'disabled' : ''}>↑</button>
-          <button type="button" class="btn btn-ghost btn-sm js-dn" ${idx === state.mixer.concatItems.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="btn btn-ghost btn-sm js-dn" ${idx === list.length - 1 ? 'disabled' : ''}>↓</button>
           <button type="button" class="btn btn-subtle btn-sm js-del">✕</button>
         </div>
       `;
       row.querySelector('.js-up').addEventListener('click', () => {
-        const tmp = state.mixer.concatItems[idx - 1];
-        state.mixer.concatItems[idx - 1] = entry;
-        state.mixer.concatItems[idx] = tmp;
+        const tmp = list[idx - 1];
+        list[idx - 1] = entry;
+        list[idx] = tmp;
         renderConcatList();
       });
       row.querySelector('.js-dn').addEventListener('click', () => {
-        const tmp = state.mixer.concatItems[idx + 1];
-        state.mixer.concatItems[idx + 1] = entry;
-        state.mixer.concatItems[idx] = tmp;
+        const tmp = list[idx + 1];
+        list[idx + 1] = entry;
+        list[idx] = tmp;
         renderConcatList();
       });
       row.querySelector('.js-del').addEventListener('click', () => {
-        state.mixer.concatItems.splice(idx, 1);
+        list.splice(idx, 1);
         renderConcatList();
       });
       box.appendChild(row);
@@ -1940,13 +2011,17 @@
     $('xrayGrid').innerHTML = '<div class="xray-item"><small>Analiz</small><strong>Röntgen çekiliyor...</strong></div>';
 
     const vid = $('toolVideo');
+    const aud = $('toolAudio');
     vid.src = state.toolkit.localUrl;
+    aud.src = state.toolkit.localUrl;
 
     try {
       const up = await uploadFileToServer(file, 'media');
       state.toolkit.upload = up;
       const p = up.probe || {};
       $('toolVideoWrap').classList.toggle('hidden', !p.hasVideo);
+      $('toolCaptureCard').classList.toggle('hidden', !p.hasVideo);
+      $('toolAudioWrap').classList.toggle('hidden', p.hasVideo || !p.hasAudio);
 
       const cells = [
         ['Dosya Boyutu', formatBytes(file.size)],
@@ -1983,6 +2058,9 @@
     const inp = $('toolFileInput');
     $('toolSelectBtn').addEventListener('click', (e) => { e.stopPropagation(); inp.click(); });
     $('toolEmptyDrop').addEventListener('click', () => inp.click());
+    $('toolEmptyDrop').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); }
+    });
     $('toolChangeBtn').addEventListener('click', () => inp.click());
     inp.addEventListener('change', () => {
       if (inp.files && inp.files[0]) {
@@ -1996,9 +2074,11 @@
         showToast('Thumbnail yakalamak için görüntülü bir video yükleyin.');
         return;
       }
+      const btn = $('toolCaptureBtn');
       const fb = createLiveFeedbackController($('toolJobFeedback'), 'Thumbnail Kare');
       const fmt = $('toolImgFmt').value;
       const ts = $('toolVideo').currentTime || 0;
+      btn.disabled = true;
 
       try {
         fb.setProgress('Yüksek çözünürlüklü kare işleniyor...', 35);
@@ -2017,6 +2097,8 @@
         fb.setDone(job);
       } catch (err) {
         fb.setError(err.message);
+      } finally {
+        btn.disabled = false;
       }
     });
   }
@@ -2122,7 +2204,9 @@
 
     $('micDirectDlBtn').addEventListener('click', () => {
       if (!micFile) return;
-      triggerJobDownload('', micFile.name, URL.createObjectURL(micFile));
+      const u = URL.createObjectURL(micFile);
+      triggerJobDownload('', micFile.name, u);
+      setTimeout(() => URL.revokeObjectURL(u), 12000);
     });
 
     // B) 1080p Ekran & Sistem Sesi Kaydedici
@@ -2191,7 +2275,10 @@
       addFilesToAudioStudio([scrFile]);
     });
     $('scrDirectDlBtn').addEventListener('click', () => {
-      if (scrFile) triggerJobDownload('', scrFile.name, URL.createObjectURL(scrFile));
+      if (!scrFile) return;
+      const u = URL.createObjectURL(scrFile);
+      triggerJobDownload('', scrFile.name, u);
+      setTimeout(() => URL.revokeObjectURL(u), 12000);
     });
   }
 
@@ -2249,6 +2336,11 @@
           } else {
             state.spectrum.audioFile = f;
             $('specAudInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+            const base = sanitizeBaseName(f.name);
+            const g = guessMetadataFromFilename(base);
+            if (!$('specTitle').value) $('specTitle').value = g.title;
+            if (!$('specArtist').value && g.artist) $('specArtist').value = g.artist;
+            $('specOutName').value = `${base}-spektrum`;
           }
         }
       } else if (state.activeTab === 'mixer') {
@@ -2260,13 +2352,15 @@
             } else if (!state.mixer.videoFile) {
               state.mixer.videoFile = f;
               $('mixVidInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
+              $('mixOutName').value = sanitizeBaseName(f.name) + '-muzikli';
             } else {
               state.mixer.audioFile = f;
               $('mixAudInfo').textContent = `✓ ${f.name} (${formatBytes(f.size)})`;
             }
           }
         } else {
-          files.forEach((f) => state.mixer.concatItems.push({ id: uid(), file: f }));
+          const list = getActiveConcatList();
+          files.forEach((f) => list.push({ id: uid(), file: f }));
           renderConcatList();
         }
       } else {
@@ -2286,6 +2380,196 @@
     });
   }
 
+  // ==========================================================================
+  // ADIM ADIM HIZLI KULLANIM KILAVUZU (İLERİ, GERİ, ANLADIM, BİR DAHA GÖSTERME)
+  // ==========================================================================
+  const GUIDE_STORAGE_KEY = 'pi_guide_hide';
+  const GUIDE_STEPS = [
+    {
+      emoji: '✨',
+      tab: null,
+      title: "Pi Dönüştürücü Pro Stüdyo'ya Hoş Geldiniz",
+      desc: '6 profesyonel video ve ses aracını tek ekranda, reklamsız ve yüksek hızda kullanabilirsiniz.',
+      bullets: [
+        'Dosyalarınızı ekranın herhangi bir yerine sürükleyip bırakın veya Ctrl+V ile yapıştırın.',
+        'Üst çubuktan Gece / Gündüz temasını değiştirebilir ve "Otomatik İndir" modunu açabilirsiniz.',
+        'Üstteki 6 sekmeden yapmak istediğiniz işleme tek tıkla geçin.',
+      ],
+      tip: '💡 İpucu: Kılavuzu kapatsanız bile en üstteki küçük "📖 Kılavuz" butonundan istediğiniz zaman yeniden açabilirsiniz.',
+    },
+    {
+      emoji: '🎵',
+      tab: 'audio',
+      title: '1. Ses & MP3 Mastering Stüdyosu',
+      desc: 'Videoları MP3/WAV/FLAC/M4A/OGG/OPUS formatlarına çevirin ve tek tıkla stüdyo kalitesinde düzenleyin.',
+      bullets: [
+        'Tek tık efektler: Podcast, Bas Güçlendirici, Slowed + Reverb, Nightcore, 8D ve Vokal Kısıcı.',
+        'Kart üzerindeki "Dalga, Efekt & Mastering" çekmecesinde ses dalgası üzerinden sürükleyerek kırpın.',
+        'AI dip gürültü silme, sessizlik kesme, hız/pitch, 3-Band EQ ve kapak gömme desteklenir.',
+      ],
+      tip: '💡 İpucu: Birden fazla dosya ekleyip tek seferde "Tümünü İşle & Dönüştür" ve toplu ZIP indirme yapabilirsiniz.',
+    },
+    {
+      emoji: '🎬',
+      tab: 'video',
+      title: '2. Video Kurgu & Reels 9:16 Stüdyosu',
+      desc: 'Yatay videoları saniyeler içinde TikTok/Reels dikey formatına çevirin, sıkıştırın ve renklendirin.',
+      bullets: [
+        '9:16 Bulanık Arka Plan, 9:16 Kırpma, 1:1 Instagram veya 16:9 Sinema kadrajı seçin.',
+        'Discord ve WhatsApp için CRF sıkıştırma ile boyutu kalite kaybı olmadan küçültün.',
+        'Renk filtreleri (LUT), slow-mo/hızlı oynatma, yazı/PNG logo filigranı, .SRT altyazı ve HD GIF üretin.',
+      ],
+      tip: '💡 İpucu: "📍 Buradan" ve "🏁 Buraya" butonlarıyla videonun izlediğiniz karesinden milimetrik kesim yapın.',
+    },
+    {
+      emoji: '🔀',
+      tab: 'mixer',
+      title: '3. Birleştirici & Video + Müzik Mikseri',
+      desc: 'Videolarınıza akıllı arka plan müziği ekleyin veya birden çok video/ses klibini tek dosyada birleştirin.',
+      bullets: [
+        'YouTuber Auto-Ducking: Videodaki konuşma başlayınca müzik otomatik kısılır, susunca yükselir.',
+        'Çoklu Video Birleştirici: Farklı boyut ve FPS klipleri otomatik 1080p tek videoda toplar.',
+        'Çoklu Ses Birleştirici: Şarkılar arası 1.5 sn veya 3 sn DJ crossfade geçişiyle birleştirir.',
+      ],
+      tip: '💡 İpucu: Birleştirme listesinde ↑ ve ↓ oklarıyla kliplerin sırasını anında değiştirebilirsiniz.',
+    },
+    {
+      emoji: '📊',
+      tab: 'spectrum',
+      title: '4. 1080p Spektrum Video Üretici',
+      desc: 'MP3 veya ses kayıtlarınızı YouTube, Reels ve Instagram için canlı ses dalgalı videolara dönüştürün.',
+      bullets: [
+        'Ses dosyanızı ve isteğe bağlı albüm kapağınızı seçin.',
+        '16:9 YouTube, 9:16 Reels veya 1:1 Instagram boyutunu ve neon renk temasını belirleyin.',
+        'Şarkı adı ve sanatçı bilgisini ekleyip 1080p MP4 videosunu tek tıkla üretin.',
+      ],
+      tip: '💡 İpucu: Kapak görseli yüklemezseniz otomatik olarak Piya Gece Neon atmosferi uygulanır.',
+    },
+    {
+      emoji: '📸',
+      tab: 'toolkit',
+      title: '5. Thumbnail Yakalayıcı & Medya Röntgeni',
+      desc: 'Videonun istediğiniz anından başlıklı kapak fotoğrafı alın ve teknik akış bilgilerini inceleyin.',
+      bullets: [
+        'Videoyu istediğiniz saniyede durdurun, başlık ve HDR canlılık filtresi ekleyip PNG/JPG indirin.',
+        'Medya Röntgeni ile Codec, çözünürlük, FPS, bit hızı ve ses kanalı verilerini anında görün.',
+      ],
+      tip: '💡 İpucu: Yalnızca ses dosyası yüklerseniz röntgen analizi ve ses ön dinleme otomatik açılır.',
+    },
+    {
+      emoji: '🎙️',
+      tab: 'recorder',
+      title: '6. Canlı Kayıt & ⬇️ Çıktılarım Kasası',
+      desc: 'Tarayıcıdan doğrudan mikrofon veya 1080p ekran kaydı alın; tüm çıktılarınızı tek kasadan yönetin.',
+      bullets: [
+        'Mikrofon kaydını tek tıkla Podcast Mastering modunda Ses Stüdyosuna aktarın.',
+        '1080p Ekran Kaydını doğrudan Video Kurguya gönderip kırpın veya GIF yapın.',
+        'Ürettiğiniz tüm dosyalar sayfa altındaki "Çıktılarım" kasasında toplanır; tek tek veya ZIP olarak indirebilirsiniz.',
+      ],
+      tip: '🎉 Her şey hazır! "Anladım" ile hemen başlayabilir veya bu tarayıcıda bir daha açılmaması için alttaki butona tıklayabilirsiniz.',
+    },
+  ];
+
+  function initGuideSystem() {
+    const modal = $('guideModal');
+    const openBtn = $('guideOpenBtn');
+    const closeX = $('guideCloseX');
+    const prevBtn = $('guidePrevBtn');
+    const nextBtn = $('guideNextBtn');
+    const okBtn = $('guideOkBtn');
+    const dontShowBtn = $('guideDontShowBtn');
+    const stepBadge = $('guideStepBadge');
+    const dotsWrap = $('guideDots');
+    const emojiEl = $('guideEmoji');
+    const titleEl = $('guideTitle');
+    const descEl = $('guideDesc');
+    const bulletsEl = $('guideBullets');
+    const tipEl = $('guideTip');
+
+    let currentStep = 0;
+
+    function renderStep(idx) {
+      currentStep = Math.max(0, Math.min(GUIDE_STEPS.length - 1, idx));
+      const step = GUIDE_STEPS[currentStep];
+
+      stepBadge.textContent = `Adım ${currentStep + 1} / ${GUIDE_STEPS.length}`;
+      emojiEl.textContent = step.emoji;
+      titleEl.textContent = step.title;
+      descEl.textContent = step.desc;
+      bulletsEl.innerHTML = step.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('');
+      tipEl.textContent = step.tip;
+
+      dotsWrap.innerHTML = GUIDE_STEPS.map(
+        (_, i) =>
+          `<button type="button" class="guide-dot ${i === currentStep ? 'active' : ''}" data-step="${i}" aria-label="Adım ${i + 1}"></button>`
+      ).join('');
+      dotsWrap.querySelectorAll('.guide-dot').forEach((dot) => {
+        dot.addEventListener('click', () => renderStep(Number(dot.dataset.step)));
+      });
+
+      prevBtn.disabled = currentStep === 0;
+      nextBtn.disabled = currentStep === GUIDE_STEPS.length - 1;
+
+      if (step.tab) {
+        switchStudioTab(step.tab);
+      }
+    }
+
+    function openGuide(startIndex = 0) {
+      renderStep(startIndex);
+      modal.classList.remove('hidden');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeGuide() {
+      modal.classList.add('hidden');
+      modal.setAttribute('aria-hidden', 'true');
+    }
+
+    openBtn.addEventListener('click', () => openGuide(0));
+    closeX.addEventListener('click', closeGuide);
+    okBtn.addEventListener('click', closeGuide);
+
+    prevBtn.addEventListener('click', () => {
+      if (currentStep > 0) renderStep(currentStep - 1);
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (currentStep < GUIDE_STEPS.length - 1) renderStep(currentStep + 1);
+    });
+
+    dontShowBtn.addEventListener('click', () => {
+      try {
+        localStorage.setItem(GUIDE_STORAGE_KEY, '1');
+      } catch (_) {}
+      closeGuide();
+      showToast('Kılavuz gizlendi. İstediğiniz zaman üstteki "Kılavuz" butonundan açabilirsiniz.');
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeGuide();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (modal.classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
+        closeGuide();
+      } else if (e.key === 'ArrowRight' && currentStep < GUIDE_STEPS.length - 1) {
+        renderStep(currentStep + 1);
+      } else if (e.key === 'ArrowLeft' && currentStep > 0) {
+        renderStep(currentStep - 1);
+      }
+    });
+
+    let hideGuide = false;
+    try {
+      hideGuide = localStorage.getItem(GUIDE_STORAGE_KEY) === '1';
+    } catch (_) {}
+    if (!hideGuide) {
+      openGuide(0);
+    }
+  }
+
   // Tüm Sistemleri Başlat
   initThemeAndTabs();
   initAudioStudioBindings();
@@ -2295,5 +2579,6 @@
   initToolkitBindings();
   initLiveRecorderBindings();
   initGlobalDragAndVault();
+  initGuideSystem();
   checkEngine();
 })();
