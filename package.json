@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node test_e2e.js"
+    "test": "node test_e2e.js",
+    "test:security": "node test_security_feedback.js"
   },
   "keywords": [
     "video-editor",
@@ -16,5 +17,10 @@
     "spectrum-visualizer",
     "piya"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0"
+  }
 }

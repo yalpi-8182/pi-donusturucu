@@ -1,0 +1,23 @@
+# Node & Geçici Medya Dosyaları
+node_modules/
+temp/
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Gizli Ortam Değişkenleri (.env asla GitHub'a yüklenmez)
+.env
+.env.*
+
+# Android / Capacitor Yerel Mobil Proje Dosyaları (Sadece bilgisayarda kalır)
+android/
+capacitor.config.json
+capacitor.config.ts
+package-lock.json
+Baslat.bat
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+local.properties

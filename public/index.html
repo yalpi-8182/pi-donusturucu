@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="./styles.css?v=2.2" />
+  <link rel="stylesheet" href="./styles.css?v=2.3" />
 </head>
 <body>
   <!-- Tam Ekran Sürükle-Bırak Katmanı -->
@@ -32,9 +32,9 @@
   <!-- Üst Gezinme Çubuğu -->
   <header class="topbar">
     <div class="container topbar-inner">
-      <a href="./" class="brand" aria-label="Pi Dönüştürücü Pro Stüdyo">
-        <div class="brand-logo-wrap">
-          <img src="./assets/logo.svg" alt="Pi Dönüştürücü Logo" class="brand-logo" />
+      <a href="./" id="brandHomeLink" class="brand" aria-label="Pi Dönüştürücü Pro Stüdyo" draggable="false">
+        <div id="piyaSecretLogoHold" class="brand-logo-wrap">
+          <img src="./assets/logo.svg" alt="Pi Dönüştürücü Logo" class="brand-logo" draggable="false" />
         </div>
         <div class="brand-text">
           <div class="brand-title-row">
@@ -905,7 +905,11 @@
         <img src="./assets/logo.svg" alt="" class="footer-logo" />
         <span><strong>Pi Dönüştürücü PRO STÜDYO 2.0</strong> • Piya Tasarım Ailesi</span>
       </div>
-      <p class="footer-note">FFmpeg Stüdyo Motoru ile yerel, reklamsız, kayıpsız ve ultra hızlı medya işleme.</p>
+      <div class="footer-meta-right">
+        <p class="footer-note">FFmpeg Stüdyo Motoru ile yerel, reklamsız, kayıpsız ve ultra hızlı medya işleme.</p>
+        <span class="footer-sep" aria-hidden="true">·</span>
+        <button type="button" id="feedbackOpenLink" class="feedback-subtle-link">Geri bildirim</button>
+      </div>
     </div>
   </footer>
 
@@ -941,8 +945,182 @@
     </div>
   </div>
 
+  <!-- Anonim Geri Bildirim Gönderme Penceresi -->
+  <div id="feedbackModal" class="guide-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="fbModalTitle" aria-hidden="true">
+    <div class="guide-card fb-modal-card">
+      <div class="guide-header">
+        <div class="guide-header-left">
+          <span class="guide-step-badge">Geri Bildirim</span>
+        </div>
+        <button type="button" id="fbCloseX" class="guide-close-x" title="Kapat" aria-label="Kapat">✕</button>
+      </div>
+
+      <form id="feedbackForm" class="fb-form" novalidate>
+        <h3 id="fbModalTitle" class="guide-title" style="margin-top:0;">Görüş veya Sorun Bildirin</h3>
+        <p class="fb-anon-note">Hesap, isim veya e-posta istenmez; geri bildiriminiz anonim olarak kaydedilir.</p>
+
+        <!-- Gizli Bot Tuzağı (Honeypot) -->
+        <input type="text" id="fbHpInput" name="website_url" tabindex="-1" autocomplete="off" class="hp-trap" aria-hidden="true" />
+
+        <textarea
+          id="fbMessageInput"
+          class="studio-input fb-textarea"
+          rows="4"
+          maxlength="5000"
+          placeholder="Önerinizi, beğendiğiniz bir özelliği veya karşılaştığınız hatayı buraya yazın..."
+          required
+        ></textarea>
+
+        <div class="fb-attach-row">
+          <input
+            type="file"
+            id="fbFileInput"
+            accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.mp4,.webm,.mov,.mkv,.m4v,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac,.pdf,.txt,.log,.srt,.zip,.json"
+            hidden
+          />
+          <button type="button" id="fbAttachBtn" class="btn btn-ghost btn-sm">
+            📎 Dosya Ekle (İsteğe Bağlı)
+          </button>
+          <span id="fbCharCount" class="fb-char-count">0 / 5000</span>
+        </div>
+
+        <div id="fbFileChip" class="fb-file-chip hidden">
+          <span id="fbFileChipName" class="fb-file-name"></span>
+          <button type="button" id="fbFileRemoveBtn" class="fb-file-remove" title="Dosyayı Kaldır">✕</button>
+        </div>
+
+        <div id="fbStatusBanner" class="error-banner hidden"></div>
+
+        <div class="fb-submit-row">
+          <button type="button" id="fbCancelBtn" class="btn btn-ghost btn-sm">Vazgeç</button>
+          <button type="submit" id="fbSubmitBtn" class="btn btn-primary btn-sm">Gönder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Gizli 2 Aşamalı Yönetici Giriş Penceresi (10 sn Logo Basılı Tutma ile Açılır) -->
+  <div id="adminAuthModal" class="guide-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="adminAuthTitle" aria-hidden="true">
+    <div class="guide-card fb-modal-card">
+      <div class="guide-header">
+        <div class="guide-header-left">
+          <span class="guide-step-badge">🛡️ Yönetici Güvenlik Kapısı</span>
+        </div>
+        <button type="button" id="adminAuthCloseX" class="guide-close-x" title="Kapat" aria-label="Kapat">✕</button>
+      </div>
+
+      <!-- Aşama 1: E-posta ve Şifre -->
+      <form id="adminStep1Form" class="fb-form" autocomplete="off" novalidate>
+        <h3 id="adminAuthTitle" class="guide-title" style="margin-top:0;">Yönetici Doğrulaması (1 / 2)</h3>
+        <p class="fb-anon-note">Kimlik doğrulandıktan sonra e-postanıza tek kullanımlık güvenlik kodu gönderilecektir.</p>
+
+        <div class="field-group">
+          <label for="adminEmailInput">Yönetici E-posta Adresi</label>
+          <input type="email" id="adminEmailInput" class="studio-input" autocomplete="off" spellcheck="false" required />
+        </div>
+
+        <div class="field-group">
+          <label for="adminPassInput">Yönetici Şifresi</label>
+          <div class="inline-row">
+            <input type="password" id="adminPassInput" class="studio-input" autocomplete="new-password" required />
+            <button type="button" id="adminTogglePassBtn" class="btn btn-ghost btn-sm" title="Şifreyi Göster/Gizle">👁️</button>
+          </div>
+        </div>
+
+        <div id="adminStep1Error" class="error-banner hidden"></div>
+
+        <div class="fb-submit-row">
+          <button type="button" id="adminStep1CancelBtn" class="btn btn-ghost btn-sm">İptal</button>
+          <button type="submit" id="adminStep1SubmitBtn" class="btn btn-primary btn-sm">Doğrulama Kodu Gönder →</button>
+        </div>
+      </form>
+
+      <!-- Aşama 2: Tek Kullanımlık E-posta Kodu (OTP) -->
+      <form id="adminStep2Form" class="fb-form hidden" autocomplete="off" novalidate>
+        <h3 class="guide-title" style="margin-top:0;">E-posta Kodu Doğrulaması (2 / 2)</h3>
+        <p id="adminOtpSentHint" class="fb-anon-note">E-posta adresinize tek kullanımlık doğrulama kodu gönderildi.</p>
+
+        <div class="field-group">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label for="adminOtpInput">Tek Kullanımlık Kod veya Giriş Bağlantısı</label>
+            <span id="adminOtpTimer" class="otp-timer-badge">05:00</span>
+          </div>
+          <input
+            type="text"
+            id="adminOtpInput"
+            class="studio-input otp-code-input"
+            autocomplete="one-time-code"
+            placeholder="6 haneli kodu veya Sign in linkini yapıştırın"
+            required
+          />
+        </div>
+
+        <div id="adminStep2Error" class="error-banner hidden"></div>
+
+        <div class="fb-submit-row">
+          <button type="button" id="adminStep2BackBtn" class="btn btn-ghost btn-sm">← Geri</button>
+          <button type="submit" id="adminStep2SubmitBtn" class="btn btn-download btn-sm">Doğrula ve Paneli Aç</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tam Donanımlı Yönetici Geri Bildirim & Güvenlik Paneli -->
+  <div id="adminPanelModal" class="guide-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="adminPanelHeading" aria-hidden="true">
+    <div class="admin-panel-shell">
+      <div class="admin-panel-header">
+        <div>
+          <div class="inline-row" style="flex-wrap:wrap;">
+            <h2 id="adminPanelHeading" class="admin-panel-title">🛡️ Pi Dönüştürücü Yönetici Paneli</h2>
+            <span id="adminSessionBadge" class="meta-chip chip-ready">Şifreli Oturum Aktif</span>
+          </div>
+          <p class="fb-anon-note" style="margin-top:3px;">Supabase bulut veritabanındaki kalıcı kullanıcı geri bildirimleri ve ek dosyalar</p>
+        </div>
+
+        <div class="inline-row">
+          <button type="button" id="adminRefreshBtn" class="btn btn-ghost btn-sm">🔄 Yenile</button>
+          <button type="button" id="adminLogoutBtn" class="btn btn-subtle btn-sm" style="border:1px solid rgba(244,63,94,0.35);color:#FDA4AF;">
+            🔒 Güvenli Çıkış
+          </button>
+        </div>
+      </div>
+
+      <div id="adminSetupWarning" class="guide-tip hidden" style="border-color:rgba(255,179,0,0.5);">
+        ⚠️ <strong>Supabase Tablo Kurulumu Bekleniyor:</strong> Kalıcı veritabanı tablosunu aktifleştirmek için proje klasöründeki <code>supabase_geribildirim_kurulum.sql</code> dosyasını Supabase SQL Editor üzerinde bir kez çalıştırın.
+      </div>
+
+      <div class="admin-stats-bar">
+        <div class="admin-stat-box">
+          <small>Toplam Bildirim</small>
+          <strong id="admStatTotal">0</strong>
+        </div>
+        <div class="admin-stat-box">
+          <small>Okunmamış / Yeni</small>
+          <strong id="admStatUnread" style="color:#FF85C0;">0</strong>
+        </div>
+        <div class="admin-stat-box">
+          <small>Ek Dosyalı</small>
+          <strong id="admStatFiles" style="color:#38BDF8;">0</strong>
+        </div>
+      </div>
+
+      <div class="admin-filter-bar">
+        <div class="inline-row" style="flex-wrap:wrap;">
+          <button type="button" class="preset-pill active js-adm-filter" data-filter="all">Tümü</button>
+          <button type="button" class="preset-pill js-adm-filter" data-filter="unread">Okunmamış</button>
+          <button type="button" class="preset-pill js-adm-filter" data-filter="files">Ek Dosyalı</button>
+          <button type="button" class="preset-pill js-adm-filter" data-filter="security">🔐 Güvenlik Günlüğü</button>
+        </div>
+        <input type="text" id="adminSearchInput" class="studio-input" style="max-width:260px;" placeholder="Mesaj veya dosya ara..." />
+      </div>
+
+      <div id="adminFeedbackList" class="admin-fb-list"></div>
+      <div id="adminSecurityLogBox" class="admin-fb-list hidden"></div>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="./app.js?v=2.2" defer></script>
+  <script src="./app.js?v=2.3" defer></script>
 </body>
 </html>

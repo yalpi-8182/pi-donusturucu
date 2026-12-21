@@ -1817,3 +1817,276 @@ html[data-theme="light"] .guide-card {
     font-size: 0.73rem;
   }
 }
+
+/* ==========================================================================
+   Alt Geri Bildirim Bağlantısı, Gizli Logo Basılı Tutma & 2FA Yönetici Paneli
+   ========================================================================== */
+.brand,
+.brand-logo-wrap,
+.brand-logo {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+.brand-logo-wrap.secret-holding {
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.45), 0 0 34px rgba(255, 46, 147, 0.35);
+  transition: box-shadow 1.2s ease;
+}
+
+.footer-meta-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.footer-sep {
+  color: var(--text-muted);
+  opacity: 0.45;
+  user-select: none;
+}
+
+.feedback-subtle-link {
+  background: none;
+  border: none;
+  padding: 2px 3px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  opacity: 0.74;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.feedback-subtle-link:hover {
+  opacity: 1;
+  color: var(--text-secondary);
+}
+
+.hp-trap {
+  position: absolute !important;
+  left: -9999px !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.fb-modal-card {
+  max-width: 480px;
+}
+
+.fb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.fb-anon-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.fb-textarea {
+  resize: vertical;
+  min-height: 108px;
+  line-height: 1.5;
+}
+
+.fb-attach-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fb-char-count {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-file-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.79rem;
+  font-weight: 600;
+}
+
+.fb-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fb-file-remove {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-weight: 800;
+  padding: 2px 6px;
+}
+
+.fb-file-remove:hover {
+  color: var(--piya-danger);
+}
+
+.fb-submit-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.otp-code-input {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.otp-timer-badge {
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: #38BDF8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Yönetici Paneli Kabuğu */
+.admin-panel-shell {
+  width: 100%;
+  max-width: 880px;
+  max-height: 88vh;
+  background: var(--bg-card-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 26px;
+  padding: 22px;
+  box-shadow: 0 28px 70px rgba(5, 2, 14, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.admin-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.admin-panel-title {
+  margin: 0;
+  font-size: 1.22rem;
+  font-weight: 800;
+}
+
+.admin-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.admin-stat-box {
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+}
+
+.admin-stat-box small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.admin-stat-box strong {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.admin-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-fb-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+  min-height: 200px;
+}
+
+.admin-fb-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.admin-fb-card.unread {
+  border-color: rgba(255, 46, 147, 0.52);
+  background: linear-gradient(135deg, rgba(216, 27, 96, 0.08), transparent 60%), var(--bg-card-inner);
+}
+
+.admin-fb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-fb-msg {
+  margin: 0;
+  font-size: 0.89rem;
+  line-height: 1.56;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-primary);
+}
+
+.admin-fb-attachment {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-att-preview-img {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 10px;
+  object-fit: contain;
+  align-self: flex-start;
+}

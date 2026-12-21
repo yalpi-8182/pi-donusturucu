@@ -2570,6 +2570,716 @@
     }
   }
 
+  // ==========================================================================
+  // ANONİM GERİ BİLDİRİM KUTUSU + 10 SN GİZLİ LOGO KİLİDİ + 2FA ADMİN PANELİ
+  // ==========================================================================
+  function initFeedbackAndSecretAdmin() {
+    // --- A) Sitenin En Altındaki Küçük Geri Bildirim Bağlantısı & Penceresi ---
+    const fbModal = $('feedbackModal');
+    const fbOpenLink = $('feedbackOpenLink');
+    const fbCloseX = $('fbCloseX');
+    const fbCancelBtn = $('fbCancelBtn');
+    const fbForm = $('feedbackForm');
+    const fbMsgInput = $('fbMessageInput');
+    const fbCharCount = $('fbCharCount');
+    const fbFileInput = $('fbFileInput');
+    const fbAttachBtn = $('fbAttachBtn');
+    const fbFileChip = $('fbFileChip');
+    const fbFileChipName = $('fbFileChipName');
+    const fbFileRemoveBtn = $('fbFileRemoveBtn');
+    const fbStatusBanner = $('fbStatusBanner');
+    const fbSubmitBtn = $('fbSubmitBtn');
+    const fbHpInput = $('fbHpInput');
+
+    let selectedFbFile = null;
+
+    function openFeedbackModal() {
+      fbStatusBanner.classList.add('hidden');
+      fbModal.classList.remove('hidden');
+      fbModal.setAttribute('aria-hidden', 'false');
+      setTimeout(() => fbMsgInput.focus(), 60);
+    }
+
+    function closeFeedbackModal() {
+      fbModal.classList.add('hidden');
+      fbModal.setAttribute('aria-hidden', 'true');
+    }
+
+    function clearFbFile() {
+      selectedFbFile = null;
+      fbFileInput.value = '';
+      fbFileChip.classList.add('hidden');
+      fbFileChipName.textContent = '';
+    }
+
+    fbOpenLink.addEventListener('click', openFeedbackModal);
+    fbCloseX.addEventListener('click', closeFeedbackModal);
+    fbCancelBtn.addEventListener('click', closeFeedbackModal);
+    fbModal.addEventListener('click', (e) => {
+      if (e.target === fbModal) closeFeedbackModal();
+    });
+
+    fbMsgInput.addEventListener('input', () => {
+      fbCharCount.textContent = `${fbMsgInput.value.length} / 5000`;
+    });
+
+    fbAttachBtn.addEventListener('click', () => fbFileInput.click());
+    fbFileRemoveBtn.addEventListener('click', clearFbFile);
+
+    fbFileInput.addEventListener('change', () => {
+      const f = fbFileInput.files && fbFileInput.files[0];
+      if (!f) return;
+      if (f.size > 15 * 1024 * 1024) {
+        fbFileInput.value = '';
+        fbStatusBanner.textContent = '⚠️ Ek dosya boyutu en fazla 15 MB olabilir.';
+        fbStatusBanner.classList.remove('hidden');
+        return;
+      }
+      fbStatusBanner.classList.add('hidden');
+      selectedFbFile = f;
+      fbFileChipName.textContent = `📎 ${f.name} (${formatBytes(f.size)})`;
+      fbFileChip.classList.remove('hidden');
+    });
+
+    fbForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = fbMsgInput.value.trim();
+      if (msg.length < 2) {
+        fbStatusBanner.textContent = '⚠️ Lütfen göndermek istediğiniz mesajı yazın.';
+        fbStatusBanner.classList.remove('hidden');
+        return;
+      }
+
+      fbSubmitBtn.disabled = true;
+      fbAttachBtn.disabled = true;
+      fbStatusBanner.classList.add('hidden');
+
+      try {
+        let attachmentToken = '';
+        if (selectedFbFile) {
+          fbSubmitBtn.textContent = 'Dosya yükleniyor...';
+          const upRes = await fetch('/api/feedback/attachment', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'X-Feedback-File': encodeURIComponent(
+                JSON.stringify({ filename: selectedFbFile.name, mime: selectedFbFile.type || '' })
+              ),
+            },
+            body: selectedFbFile,
+          });
+          const upJson = await upRes.json().catch(() => ({}));
+          if (!upRes.ok || !upJson.attachmentToken) {
+            throw new Error(upJson.error || 'Ek dosya yüklenemedi.');
+          }
+          attachmentToken = upJson.attachmentToken;
+        }
+
+        fbSubmitBtn.textContent = 'Gönderiliyor...';
+        const res = await fetch('/api/feedback', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: msg,
+            attachmentToken,
+            pageTab: state.activeTab,
+            websiteUrl: fbHpInput.value,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Geri bildirim gönderilemedi.');
+        }
+
+        fbMsgInput.value = '';
+        fbCharCount.textContent = '0 / 5000';
+        clearFbFile();
+        closeFeedbackModal();
+        showToast('Geri bildiriminiz iletildi. Teşekkür ederiz!');
+      } catch (err) {
+        fbStatusBanner.textContent = `⚠️ ${err.message || 'Bir hata oluştu.'}`;
+        fbStatusBanner.classList.remove('hidden');
+      } finally {
+        fbSubmitBtn.disabled = false;
+        fbAttachBtn.disabled = false;
+        fbSubmitBtn.textContent = 'Gönder';
+      }
+    });
+
+    // --- B) Sol Üst Piya Logosuna 10 Saniye Kesintisiz Basılı Tutma Kilidi ---
+    const brandHomeLink = $('brandHomeLink');
+    const logoHoldEl = $('piyaSecretLogoHold');
+    const SECRET_HOLD_MS = 10000; // Tam 10 saniye
+    let holdTimer = null;
+    let glowTimer = null;
+    let holdPointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let suppressNextBrandClick = false;
+
+    function cancelSecretHold() {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      if (glowTimer) {
+        clearTimeout(glowTimer);
+        glowTimer = null;
+      }
+      holdPointerId = null;
+      logoHoldEl.classList.remove('secret-holding');
+    }
+
+    logoHoldEl.addEventListener('dragstart', (e) => e.preventDefault());
+    brandHomeLink.addEventListener('dragstart', (e) => e.preventDefault());
+
+    logoHoldEl.addEventListener('contextmenu', (e) => {
+      if (holdTimer) e.preventDefault();
+    });
+
+    brandHomeLink.addEventListener('click', (e) => {
+      if (suppressNextBrandClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressNextBrandClick = false;
+      }
+    });
+
+    logoHoldEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      cancelSecretHold();
+      holdPointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+
+      // İlk 3.5 sn hiçbir görsel ipucu verme (rastgele tıklayanlar fark etmesin)
+      glowTimer = setTimeout(() => {
+        logoHoldEl.classList.add('secret-holding');
+      }, 3500);
+
+      holdTimer = setTimeout(() => {
+        cancelSecretHold();
+        suppressNextBrandClick = true;
+        if (navigator.vibrate) {
+          try { navigator.vibrate(45); } catch (_) {}
+        }
+        openAdminAuthModal();
+      }, SECRET_HOLD_MS);
+    });
+
+    logoHoldEl.addEventListener('pointermove', (e) => {
+      if (holdPointerId === null || e.pointerId !== holdPointerId) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 24) {
+        cancelSecretHold();
+      }
+    });
+
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((evName) => {
+      logoHoldEl.addEventListener(evName, cancelSecretHold);
+    });
+
+    // --- C) 2 Aşamalı (E-posta + Şifre + Tek Kullanımlık Kod) Yönetici Girişi ---
+    const authModal = $('adminAuthModal');
+    const authCloseX = $('adminAuthCloseX');
+    const step1Form = $('adminStep1Form');
+    const step2Form = $('adminStep2Form');
+    const emailInp = $('adminEmailInput');
+    const passInp = $('adminPassInput');
+    const togglePassBtn = $('adminTogglePassBtn');
+    const step1Err = $('adminStep1Error');
+    const step1Cancel = $('adminStep1CancelBtn');
+    const step1Submit = $('adminStep1SubmitBtn');
+
+    const otpInp = $('adminOtpInput');
+    const otpHint = $('adminOtpSentHint');
+    const otpTimerEl = $('adminOtpTimer');
+    const step2Err = $('adminStep2Error');
+    const step2Back = $('adminStep2BackBtn');
+    const step2Submit = $('adminStep2SubmitBtn');
+
+    let activeChallengeId = '';
+    let otpCountdownId = null;
+
+    // Bellek içi CSRF anahtarı (Asla localStorage/sessionStorage'a yazılmaz!)
+    let adminCsrfToken = '';
+    let adminSessionIdleTimer = null;
+    let adminRemainingSec = 0;
+    let cachedFeedbacks = [];
+    let cachedAuditLog = [];
+    let activeAdminFilter = 'all';
+    const previewBlobUrls = [];
+
+    function clearOtpCountdown() {
+      if (otpCountdownId) {
+        clearInterval(otpCountdownId);
+        otpCountdownId = null;
+      }
+    }
+
+    function openAdminAuthModal() {
+      // Aktif oturum zaten açıksa doğrudan paneli göster
+      if (adminCsrfToken) {
+        openAdminPanel();
+        return;
+      }
+      activeChallengeId = '';
+      clearOtpCountdown();
+      emailInp.value = '';
+      passInp.value = '';
+      passInp.type = 'password';
+      otpInp.value = '';
+      step1Err.classList.add('hidden');
+      step2Err.classList.add('hidden');
+      step1Form.classList.remove('hidden');
+      step2Form.classList.add('hidden');
+      authModal.classList.remove('hidden');
+      authModal.setAttribute('aria-hidden', 'false');
+      setTimeout(() => emailInp.focus(), 60);
+    }
+
+    function closeAdminAuthModal() {
+      clearOtpCountdown();
+      passInp.value = '';
+      otpInp.value = '';
+      authModal.classList.add('hidden');
+      authModal.setAttribute('aria-hidden', 'true');
+    }
+
+    authCloseX.addEventListener('click', closeAdminAuthModal);
+    step1Cancel.addEventListener('click', closeAdminAuthModal);
+
+    togglePassBtn.addEventListener('click', () => {
+      passInp.type = passInp.type === 'password' ? 'text' : 'password';
+    });
+
+    step2Back.addEventListener('click', () => {
+      clearOtpCountdown();
+      activeChallengeId = '';
+      otpInp.value = '';
+      step2Err.classList.add('hidden');
+      step2Form.classList.add('hidden');
+      step1Form.classList.remove('hidden');
+    });
+
+    step1Form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = emailInp.value.trim();
+      const password = passInp.value;
+      if (!email || !password) {
+        step1Err.textContent = '⚠️ Lütfen e-posta ve yönetici şifrenizi girin.';
+        step1Err.classList.remove('hidden');
+        return;
+      }
+
+      step1Submit.disabled = true;
+      step1Submit.textContent = 'Doğrulanıyor...';
+      step1Err.classList.add('hidden');
+
+      try {
+        const res = await fetch('/api/admin/login-step1', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        passInp.value = ''; // Bellekte şifre bırakma
+
+        if (!res.ok || !data.challengeId) {
+          throw new Error(data.error || 'Kimlik doğrulaması başarısız.');
+        }
+
+        activeChallengeId = data.challengeId;
+        otpHint.textContent = `${data.maskedEmail || 'Yönetici e-posta'} adresinize tek kullanımlık doğrulama e-postası gönderildi. Gelen 6 haneli kodu yazabilir veya e-postadaki "Sign in" yazısına sağ tıklayıp "Bağlantı adresini kopyala" diyerek aşağıya yapıştırabilirsiniz.`;
+        step1Form.classList.add('hidden');
+        step2Form.classList.remove('hidden');
+        otpInp.value = '';
+        otpInp.focus();
+
+        let rem = Number(data.expiresInSec) || 300;
+        otpTimerEl.textContent = formatTime(rem);
+        clearOtpCountdown();
+        otpCountdownId = setInterval(() => {
+          rem -= 1;
+          if (rem <= 0) {
+            clearOtpCountdown();
+            otpTimerEl.textContent = 'Süre Doldu';
+          } else {
+            otpTimerEl.textContent = formatTime(rem);
+          }
+        }, 1000);
+      } catch (err) {
+        step1Err.textContent = `⚠️ ${err.message}`;
+        step1Err.classList.remove('hidden');
+      } finally {
+        step1Submit.disabled = false;
+        step1Submit.textContent = 'Doğrulama Kodu Gönder →';
+      }
+    });
+
+    step2Form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = otpInp.value.trim();
+      if (!code || !activeChallengeId) {
+        step2Err.textContent = '⚠️ Lütfen e-postanıza gelen kodu girin.';
+        step2Err.classList.remove('hidden');
+        return;
+      }
+
+      step2Submit.disabled = true;
+      step2Submit.textContent = 'Kontrol ediliyor...';
+      step2Err.classList.add('hidden');
+
+      try {
+        const res = await fetch('/api/admin/verify-otp', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ challengeId: activeChallengeId, code }),
+        });
+        const data = await res.json().catch(() => ({}));
+        otpInp.value = '';
+
+        if (!res.ok || !data.csrfToken) {
+          throw new Error(data.error || 'Doğrulama kodu geçersiz.');
+        }
+
+        adminCsrfToken = data.csrfToken;
+        activeChallengeId = '';
+        closeAdminAuthModal();
+        startAdminSessionCountdown(Number(data.idleTimeoutSec) || 1800);
+        openAdminPanel();
+      } catch (err) {
+        step2Err.textContent = `⚠️ ${err.message}`;
+        step2Err.classList.remove('hidden');
+      } finally {
+        step2Submit.disabled = false;
+        step2Submit.textContent = 'Doğrula ve Paneli Aç';
+      }
+    });
+
+    // --- D) Yönetici Paneli & Geri Bildirim Yönetimi ---
+    const panelModal = $('adminPanelModal');
+    const sessionBadge = $('adminSessionBadge');
+    const setupWarning = $('adminSetupWarning');
+    const refreshBtn = $('adminRefreshBtn');
+    const logoutBtn = $('adminLogoutBtn');
+    const searchInp = $('adminSearchInput');
+    const listEl = $('adminFeedbackList');
+    const secLogEl = $('adminSecurityLogBox');
+
+    function revokePreviewBlobs() {
+      while (previewBlobUrls.length) {
+        URL.revokeObjectURL(previewBlobUrls.pop());
+      }
+    }
+
+    function startAdminSessionCountdown(sec) {
+      adminRemainingSec = sec;
+      if (adminSessionIdleTimer) clearInterval(adminSessionIdleTimer);
+      adminSessionIdleTimer = setInterval(() => {
+        adminRemainingSec -= 1;
+        if (adminRemainingSec <= 0) {
+          forceLockAdminPanel('Hareketsizlik nedeniyle yönetici oturumu otomatik kilitlendi.');
+        } else {
+          sessionBadge.textContent = `🔒 Otomatik Kilit: ${formatTime(adminRemainingSec)}`;
+        }
+      }, 1000);
+    }
+
+    function forceLockAdminPanel(reasonMsg = '') {
+      if (adminSessionIdleTimer) {
+        clearInterval(adminSessionIdleTimer);
+        adminSessionIdleTimer = null;
+      }
+      adminCsrfToken = '';
+      cachedFeedbacks = [];
+      cachedAuditLog = [];
+      revokePreviewBlobs();
+      listEl.innerHTML = '';
+      secLogEl.innerHTML = '';
+      panelModal.classList.add('hidden');
+      panelModal.setAttribute('aria-hidden', 'true');
+      if (reasonMsg) showToast(reasonMsg);
+    }
+
+    function openAdminPanel() {
+      panelModal.classList.remove('hidden');
+      panelModal.setAttribute('aria-hidden', 'false');
+      fetchAdminFeedbacks();
+    }
+
+    async function adminApiFetch(url, options = {}) {
+      const headers = {
+        ...(options.headers || {}),
+        'X-Pi-Csrf': adminCsrfToken,
+      };
+      const res = await fetch(url, {
+        ...options,
+        credentials: 'same-origin',
+        headers,
+      });
+      if (res.status === 401 || res.status === 403) {
+        forceLockAdminPanel('Yönetici oturumu sona erdi. Lütfen yeniden giriş yapın.');
+        throw new Error('Oturum sona erdi.');
+      }
+      adminRemainingSec = 1800; // Etkinlikte 30 dk sayacı tazele
+      return res;
+    }
+
+    async function fetchAdminFeedbacks() {
+      listEl.innerHTML = '<p class="empty-hint">Geri bildirimler güvenli bağlantı üzerinden yükleniyor...</p>';
+      try {
+        const res = await adminApiFetch('/api/admin/feedbacks', { method: 'GET' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Veriler alınamadı.');
+
+        setupWarning.classList.toggle('hidden', !data.setupRequired);
+        cachedFeedbacks = Array.isArray(data.feedbacks) ? data.feedbacks : [];
+        cachedAuditLog = Array.isArray(data.auditLog) ? data.auditLog : [];
+        updateAdminStats();
+        renderAdminView();
+      } catch (err) {
+        if (adminCsrfToken) {
+          listEl.innerHTML = `<div class="error-banner">⚠️ ${escapeHtml(err.message)}</div>`;
+        }
+      }
+    }
+
+    function updateAdminStats() {
+      $('admStatTotal').textContent = String(cachedFeedbacks.length);
+      $('admStatUnread').textContent = String(cachedFeedbacks.filter((f) => !f.is_read).length);
+      $('admStatFiles').textContent = String(cachedFeedbacks.filter((f) => Boolean(f.attachment_path)).length);
+    }
+
+    function renderAdminView() {
+      revokePreviewBlobs();
+
+      if (activeAdminFilter === 'security') {
+        listEl.classList.add('hidden');
+        secLogEl.classList.remove('hidden');
+        secLogEl.innerHTML = '';
+        if (!cachedAuditLog.length) {
+          secLogEl.innerHTML = '<p class="empty-hint">Henüz güvenlik olayı kaydı bulunmuyor.</p>';
+          return;
+        }
+        for (const ev of cachedAuditLog) {
+          const row = document.createElement('div');
+          row.className = 'admin-fb-card';
+          const dt = ev.time ? new Date(ev.time).toLocaleString('tr-TR') : '';
+          row.innerHTML = `
+            <div class="admin-fb-top">
+              <span class="meta-chip">${escapeHtml(ev.type)}</span>
+              <small style="color:var(--text-muted);">${escapeHtml(dt)} • IP: ${escapeHtml(ev.ip || '-')}</small>
+            </div>
+          `;
+          const p = document.createElement('p');
+          p.className = 'admin-fb-msg';
+          p.textContent = ev.detail || '';
+          row.appendChild(p);
+          secLogEl.appendChild(row);
+        }
+        return;
+      }
+
+      secLogEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+      listEl.innerHTML = '';
+
+      const q = searchInp.value.trim().toLowerCase();
+      const filtered = cachedFeedbacks.filter((item) => {
+        if (activeAdminFilter === 'unread' && item.is_read) return false;
+        if (activeAdminFilter === 'files' && !item.attachment_path) return false;
+        if (q) {
+          const hay = `${item.message || ''} ${item.attachment_name || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        listEl.innerHTML = '<p class="empty-hint">Bu filtreye uygun geri bildirim bulunmuyor.</p>';
+        return;
+      }
+
+      for (const fb of filtered) {
+        const card = document.createElement('article');
+        card.className = `admin-fb-card ${fb.is_read ? '' : 'unread'}`;
+
+        const top = document.createElement('div');
+        top.className = 'admin-fb-top';
+
+        const chipsWrap = document.createElement('div');
+        chipsWrap.className = 'meta-chips';
+        chipsWrap.style.marginTop = '0';
+
+        const dateStr = fb.created_at ? new Date(fb.created_at).toLocaleString('tr-TR') : '';
+        chipsWrap.innerHTML = `
+          ${fb.is_read ? '<span class="meta-chip">Okundu</span>' : '<span class="meta-chip" style="background:rgba(255,46,147,0.22);color:#FF85C0;border-color:rgba(255,46,147,0.45);">YENİ</span>'}
+          <span class="meta-chip">🕒 ${escapeHtml(dateStr)}</span>
+          ${fb.client_hint ? `<span class="meta-chip">💻 ${escapeHtml(fb.client_hint)}</span>` : ''}
+          ${fb.page_tab ? `<span class="meta-chip">📌 Sekme: ${escapeHtml(fb.page_tab)}</span>` : ''}
+        `;
+
+        const actionsWrap = document.createElement('div');
+        actionsWrap.className = 'inline-row';
+
+        const toggleReadBtn = document.createElement('button');
+        toggleReadBtn.type = 'button';
+        toggleReadBtn.className = 'btn btn-ghost btn-sm';
+        toggleReadBtn.textContent = fb.is_read ? 'Okunmadı Yap' : '✓ Okundu İşaretle';
+        toggleReadBtn.addEventListener('click', async () => {
+          toggleReadBtn.disabled = true;
+          try {
+            const r = await adminApiFetch(`/api/admin/feedbacks/${encodeURIComponent(fb.id)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ is_read: !fb.is_read }),
+            });
+            if (r.ok) {
+              fb.is_read = !fb.is_read;
+              updateAdminStats();
+              renderAdminView();
+            }
+          } catch (_) {}
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-subtle btn-sm';
+        delBtn.textContent = '🗑️ Sil';
+        delBtn.addEventListener('click', async () => {
+          if (!window.confirm('Bu geri bildirimi (ve varsa ek dosyasını) kalıcı olarak silmek istiyor musunuz?')) {
+            return;
+          }
+          delBtn.disabled = true;
+          try {
+            const r = await adminApiFetch(`/api/admin/feedbacks/${encodeURIComponent(fb.id)}`, {
+              method: 'DELETE',
+            });
+            if (r.ok) {
+              cachedFeedbacks = cachedFeedbacks.filter((x) => x.id !== fb.id);
+              updateAdminStats();
+              renderAdminView();
+              showToast('Geri bildirim silindi.');
+            }
+          } catch (_) {}
+        });
+
+        actionsWrap.append(toggleReadBtn, delBtn);
+        top.append(chipsWrap, actionsWrap);
+
+        // XSS Korumalı Mesaj Metni (textContent)
+        const msgP = document.createElement('p');
+        msgP.className = 'admin-fb-msg';
+        msgP.textContent = fb.message || '';
+
+        card.append(top, msgP);
+
+        // Varsa Ek Dosya Kutusu
+        if (fb.attachment_path) {
+          const attBox = document.createElement('div');
+          attBox.className = 'admin-fb-attachment';
+
+          const attRow = document.createElement('div');
+          attRow.className = 'admin-fb-top';
+
+          const attLabel = document.createElement('span');
+          attLabel.style.fontSize = '0.82rem';
+          attLabel.style.fontWeight = '700';
+          attLabel.textContent = `📎 ${fb.attachment_name || 'ek-dosya'} (${formatBytes(fb.attachment_size || 0)})`;
+
+          const attBtns = document.createElement('div');
+          attBtns.className = 'inline-row';
+
+          const isSafeImg = /\.(png|jpe?g|webp|gif|bmp)$/i.test(fb.attachment_name || fb.attachment_path);
+          if (isSafeImg) {
+            const prevBtn = document.createElement('button');
+            prevBtn.type = 'button';
+            prevBtn.className = 'btn btn-ghost btn-sm';
+            prevBtn.textContent = '👁️ Ön İzle';
+            prevBtn.addEventListener('click', async () => {
+              prevBtn.disabled = true;
+              try {
+                const r = await adminApiFetch(`/api/admin/feedback-file/${encodeURIComponent(fb.id)}`);
+                if (!r.ok) throw new Error('Görsel alınamadı.');
+                const blob = await r.blob();
+                const bUrl = URL.createObjectURL(blob);
+                previewBlobUrls.push(bUrl);
+                const img = document.createElement('img');
+                img.className = 'admin-att-preview-img';
+                img.src = bUrl;
+                img.alt = 'Ek görsel';
+                attBox.appendChild(img);
+                prevBtn.remove();
+              } catch (err) {
+                prevBtn.disabled = false;
+                showToast(err.message || 'Ön izleme başarısız.');
+              }
+            });
+            attBtns.appendChild(prevBtn);
+          }
+
+          const dlAttBtn = document.createElement('button');
+          dlAttBtn.type = 'button';
+          dlAttBtn.className = 'btn btn-download btn-sm';
+          dlAttBtn.textContent = '⬇️ Dosyayı İndir';
+          dlAttBtn.addEventListener('click', async () => {
+            dlAttBtn.disabled = true;
+            try {
+              const r = await adminApiFetch(`/api/admin/feedback-file/${encodeURIComponent(fb.id)}`);
+              if (!r.ok) throw new Error('Dosya indirilemedi.');
+              const blob = await r.blob();
+              const bUrl = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = bUrl;
+              a.download = fb.attachment_name || 'geri-bildirim-eki';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(bUrl), 12000);
+            } catch (err) {
+              showToast(err.message || 'İndirme hatası.');
+            } finally {
+              dlAttBtn.disabled = false;
+            }
+          });
+
+          attBtns.appendChild(dlAttBtn);
+          attRow.append(attLabel, attBtns);
+          attBox.appendChild(attRow);
+          card.appendChild(attBox);
+        }
+
+        listEl.appendChild(card);
+      }
+    }
+
+    document.querySelectorAll('.js-adm-filter').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeAdminFilter = btn.dataset.filter;
+        document.querySelectorAll('.js-adm-filter').forEach((b) => b.classList.toggle('active', b === btn));
+        renderAdminView();
+      });
+    });
+
+    searchInp.addEventListener('input', renderAdminView);
+    refreshBtn.addEventListener('click', fetchAdminFeedbacks);
+
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'X-Pi-Csrf': adminCsrfToken },
+        });
+      } catch (_) {}
+      forceLockAdminPanel('Yönetici oturumu güvenli şekilde kapatıldı.');
+    });
+  }
+
   // Tüm Sistemleri Başlat
   initThemeAndTabs();
   initAudioStudioBindings();
@@ -2580,5 +3290,6 @@
   initLiveRecorderBindings();
   initGlobalDragAndVault();
   initGuideSystem();
+  initFeedbackAndSecretAdmin();
   checkEngine();
 })();

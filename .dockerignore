@@ -1,0 +1,9 @@
+node_modules
+temp
+android
+.git
+.gitignore
+*.md
+*.bat
+test_e2e.js
+test_security_feedback.js

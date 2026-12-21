@@ -16,6 +16,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
+const {
+  applySecurityHeaders,
+  handleFeedbackAndAdminRoutes,
+} = require('./feedback-admin');
 
 const PORT = Number(process.env.PORT) || 3840;
 const HOST = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '');
@@ -1507,8 +1511,19 @@ function streamFileWithRange(req, res, filePath, mimeType) {
 // HTTP Sunucusu
 const server = http.createServer(async (req, res) => {
   try {
+    applySecurityHeaders(res);
     const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(parsedUrl.pathname);
+
+    // 0. Anonim Geri Bildirim & 2FA Korumalı Yönetici Rotaları
+    if (pathname.startsWith('/api/feedback') || pathname.startsWith('/api/admin/')) {
+      const handled = await handleFeedbackAndAdminRoutes(req, res, pathname, {
+        sendJson,
+        buildContentDisposition,
+        sanitizeDisplayFilename,
+      });
+      if (handled !== false) return;
+    }
 
     // 1. Sağlık Kontrolü
     if (req.method === 'GET' && pathname === '/api/health') {
