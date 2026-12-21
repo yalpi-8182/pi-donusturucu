@@ -23,16 +23,24 @@
  */
 
 const crypto = require('crypto');
+const dns = require('dns');
 const path = require('path');
 const tls = require('tls');
 
+// Windows + Cloudflare/Supabase IPv6 zaman aşımı ("fetch failed") sorununu önlemek için IPv4 önceliği
+try {
+  if (typeof dns.setDefaultResultOrder === 'function') {
+    dns.setDefaultResultOrder('ipv4first');
+  }
+} catch (_) {}
+
 // Supabase Bağlantı Yapılandırması
 const SUPABASE_URL = (
-  process.env.SUPABASE_URL || 'https://ffoqxgmvbbwncozicrik.supabase.co'
+  process.env.SUPABASE_URL || 'https://fqzzajeikhuoqrfnuldy.supabase.co'
 ).replace(/\/+$/, '');
 
 const SUPABASE_ANON_KEY =
-  process.env.SUPABASE_ANON_KEY || 'sb_publishable_4EWJ5Y3nrFeb8a2mw_-Dqw_JXCji21Y';
+  process.env.SUPABASE_ANON_KEY || 'sb_publishable_ir7bdV9hF3Z85MAvY15QHQ_wjJ8pIoq';
 
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
@@ -353,6 +361,27 @@ function sendGmailSmtpOtp(toEmail, otpCode) {
   });
 }
 
+// Güvenli Supabase HTTP İstemcisi ("fetch failed" ağ/DNS hatalarını açık Türkçe teşhise çevirir)
+async function supabaseFetch(url, options = {}) {
+  try {
+    return await fetch(url, options);
+  } catch (err) {
+    const causeCode = err?.cause?.code || err?.code || '';
+    let host = SUPABASE_URL;
+    try {
+      host = new URL(url).hostname;
+    } catch (_) {}
+    if (causeCode === 'ENOTFOUND') {
+      throw new Error(
+        `Supabase proje adresine ulaşılamadı (${host} bulunamadı). Aktif Supabase Project URL bilginiz farklı olabilir veya proje duraklatılmış (paused) olabilir.`
+      );
+    }
+    throw new Error(
+      `Supabase bulut sunucusuna bağlanılamadı (${causeCode || err.message || 'ağ hatası'}). İnternet bağlantınızı ve Supabase Project URL adresinizi kontrol edin.`
+    );
+  }
+}
+
 // Supabase Auth üzerinden her girişte farklı tek kullanımlık OTP kodu gönderimi
 async function sendSupabaseEmailOtp(email) {
   const endpoint = `${SUPABASE_URL}/auth/v1/otp`;
@@ -361,7 +390,7 @@ async function sendSupabaseEmailOtp(email) {
     'Content-Type': 'application/json',
   };
 
-  let res = await fetch(endpoint, {
+  let res = await supabaseFetch(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify({ email, create_user: false }),
@@ -379,7 +408,7 @@ async function sendSupabaseEmailOtp(email) {
 
     // Yönetici e-postası henüz auth.users tablosunda yoksa tek seferlik oluşturarak OTP gönder
     if (msg.includes('signups not allowed') || msg.includes('user not found') || res.status === 400 || res.status === 422) {
-      res = await fetch(endpoint, {
+      res = await supabaseFetch(endpoint, {
         method: 'POST',
         headers,
         body: JSON.stringify({ email, create_user: true }),
@@ -685,16 +714,21 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
     const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${FEEDBACK_BUCKET}/${encodeStoragePath(storageKey)}`;
     const authKey = SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
 
-    const upRes = await fetch(uploadUrl, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${authKey}`,
-        'Content-Type': safeMime,
-        'x-upsert': 'false',
-      },
-      body: fileBuf,
-    });
+    let upRes;
+    try {
+      upRes = await supabaseFetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${authKey}`,
+          'Content-Type': safeMime,
+          'x-upsert': 'false',
+        },
+        body: fileBuf,
+      });
+    } catch (err) {
+      return sendJson(res, 502, { error: err.message });
+    }
 
     if (!upRes.ok) {
       const errJson = await upRes.json().catch(() => ({}));
@@ -781,16 +815,21 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
     };
 
     const authKey = SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
-    const dbRes = await fetch(`${SUPABASE_URL}/rest/v1/${FEEDBACK_TABLE}`, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${authKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal', // Anonim SELECT izni olmadan güvenli INSERT!
-      },
-      body: JSON.stringify(rowPayload),
-    });
+    let dbRes;
+    try {
+      dbRes = await supabaseFetch(`${SUPABASE_URL}/rest/v1/${FEEDBACK_TABLE}`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${authKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal', // Anonim SELECT izni olmadan güvenli INSERT!
+        },
+        body: JSON.stringify(rowPayload),
+      });
+    } catch (err) {
+      return sendJson(res, 502, { error: err.message });
+    }
 
     if (!dbRes.ok) {
       const errJson = await dbRes.json().catch(() => ({}));
@@ -798,6 +837,11 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
       if (code === '42P01' || dbRes.status === 404) {
         return sendJson(res, 503, {
           error: 'Geri bildirim veritabanı tablosu henüz kurulmamış (supabase_geribildirim_kurulum.sql çalıştırılmalı).',
+        });
+      }
+      if (code === '42501') {
+        return sendJson(res, 503, {
+          error: 'Supabase tablo yazma izni (GRANT) eksik: Lütfen SQL Editor üzerinden güncel yetki komutunu çalıştırın.',
         });
       }
       return sendJson(res, 502, { error: 'Geri bildirim kaydedilirken geçici bir hata oluştu.' });

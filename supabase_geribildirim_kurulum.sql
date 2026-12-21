@@ -36,9 +36,15 @@ CREATE TABLE IF NOT EXISTS public.pi_feedbacks (
 CREATE INDEX IF NOT EXISTS idx_pi_feedbacks_created_at
   ON public.pi_feedbacks (created_at DESC);
 
--- 2. SIKI SATIR BAZLI GÜVENLİK (ROW LEVEL SECURITY - RLS)
+-- 2. SIKI SATIR BAZLI GÜVENLİK (ROW LEVEL SECURITY - RLS) VE TABLO YETKİLERİ
 ALTER TABLE public.pi_feedbacks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pi_feedbacks FORCE ROW LEVEL SECURITY;
+
+-- Anonim ziyaretçilere YALNIZCA INSERT yetkisi ver (SELECT/UPDATE/DELETE tablo seviyesinde bile kapalı!)
+REVOKE ALL ON TABLE public.pi_feedbacks FROM anon, authenticated;
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT INSERT ON TABLE public.pi_feedbacks TO anon, authenticated;
+GRANT SELECT, UPDATE, DELETE ON TABLE public.pi_feedbacks TO authenticated;
 
 -- Yalnızca şifreli Supabase JWT oturumu doğrulanmış ferhatyalp8052@gmail.com hesabına izin veren fonksiyon
 CREATE OR REPLACE FUNCTION public.is_pi_donusturucu_admin()
@@ -49,6 +55,8 @@ STABLE
 AS $$
   SELECT LOWER(COALESCE(auth.jwt() ->> 'email', '')) = 'ferhatyalp8052@gmail.com';
 $$;
+
+GRANT EXECUTE ON FUNCTION public.is_pi_donusturucu_admin() TO anon, authenticated;
 
 -- A) Anonim ziyaretçiler YALNIZCA yeni geri bildirim ekleyebilir (Okuyamaz, silemez, düzenleyemez!)
 DROP POLICY IF EXISTS "pi_feedbacks_anon_insert" ON public.pi_feedbacks;
