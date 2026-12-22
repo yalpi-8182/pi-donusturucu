@@ -1,20 +1,11 @@
 -- ============================================================================
 -- Pİ DÖNÜŞTÜRÜCÜ PRO STÜDYO — SUPABASE GERİ BİLDİRİM & YÖNETİCİ GÜVENLİK KURULUMU
 -- ============================================================================
--- KURULUM ADIMLARI (2 DAKİKA):
+-- KURULUM ADIMLARI (30 SANİYE - TEK ADIM):
 -- 1) Supabase Panelinize (https://supabase.com/dashboard) girin.
 -- 2) Sol menüden "SQL Editor" -> "New Query" tıklayın.
 -- 3) Bu dosyanın tamamını yapıştırıp sağ alttaki "RUN" butonuna basın.
---
--- E-POSTA KODU (OTP) AYARI (ÇOK ÖNEMLİ - 30 SANİYE):
--- Her girişte e-postanıza 6 haneli tek kullanımlık doğrulama kodu gelmesi için:
--- Supabase Panelinde -> Sol menüden "Authentication" -> "Email Templates" -> "Magic Link"
--- bölümüne girin ve mesaj gövdesine (Body) şu satırı ekleyin:
---
---   <h2>Pi Dönüştürücü Yönetici Giriş Kodunuz: {{ .Token }}</h2>
---   <p>Bu tek kullanımlık kod 5 dakika geçerlidir. Kimseyle paylaşmayın.</p>
---
--- Ardından "Save" butonuna basın.
+--    (Herhangi bir e-posta şablonu veya SMTP ayarı yapmanıza GEREK YOKTUR!)
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -131,3 +122,59 @@ USING (
   bucket_id = 'pi-feedback-files'
   AND public.is_pi_donusturucu_admin()
 );
+
+-- 4. YÖNETİCİ HESABI ŞİFRELİ DOĞRUDAN GİRİŞ AKTİVASYONU (Açık metin parola içermez, e-posta kodu gerektirmez)
+DO $$
+DECLARE
+  v_uid uuid;
+  v_hash text := '$2a$10$ZOeZlzzs6Vh8feucWvNQxOwR.RHheQnQ3cV8eq56wS3uyX0Ethm1G';
+BEGIN
+  SELECT id INTO v_uid
+  FROM auth.users
+  WHERE LOWER(email) = 'ferhatyalp8052@gmail.com'
+  LIMIT 1;
+
+  IF v_uid IS NOT NULL THEN
+    UPDATE auth.users
+    SET encrypted_password = v_hash,
+        email_confirmed_at = COALESCE(email_confirmed_at, now()),
+        confirmation_token = COALESCE(confirmation_token, ''),
+        recovery_token = COALESCE(recovery_token, ''),
+        email_change_token_new = COALESCE(email_change_token_new, ''),
+        email_change = COALESCE(email_change, ''),
+        raw_app_meta_data = COALESCE(raw_app_meta_data, '{"provider":"email","providers":["email"]}'::jsonb),
+        raw_user_meta_data = COALESCE(raw_user_meta_data, '{"email_verified":true}'::jsonb),
+        updated_at = now()
+    WHERE id = v_uid;
+  ELSE
+    v_uid := gen_random_uuid();
+    INSERT INTO auth.users (
+      instance_id, id, aud, role, email, encrypted_password,
+      email_confirmed_at, confirmation_token, recovery_token,
+      email_change_token_new, email_change,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+    ) VALUES (
+      '00000000-0000-0000-0000-000000000000',
+      v_uid,
+      'authenticated',
+      'authenticated',
+      'ferhatyalp8052@gmail.com',
+      v_hash,
+      now(), '', '', '', '',
+      '{"provider":"email","providers":["email"]}'::jsonb,
+      '{"email_verified":true}'::jsonb,
+      now(), now()
+    );
+
+    INSERT INTO auth.identities (
+      id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+    ) VALUES (
+      gen_random_uuid(),
+      v_uid,
+      v_uid::text,
+      jsonb_build_object('sub', v_uid::text, 'email', 'ferhatyalp8052@gmail.com', 'email_verified', true),
+      'email',
+      now(), now(), now()
+    );
+  END IF;
+END $$;

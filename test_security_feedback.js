@@ -101,16 +101,10 @@ function invokeRoute({ method, pathname, headers = {}, body = null, ip = '198.51
   globalThis.fetch = async (urlStr, opts = {}) => {
     const u = String(urlStr);
 
-    // 1. Supabase OTP Gönderimi
-    if (u.endsWith('/auth/v1/otp') && opts.method === 'POST') {
-      lastDispatchedOtpCode = String(crypto.randomInt(100000, 1000000));
-      return { ok: true, status: 200, json: async () => ({}) };
-    }
-
-    // 2. Supabase OTP Doğrulaması
-    if (u.endsWith('/auth/v1/verify') && opts.method === 'POST') {
+    // 1. Supabase Doğrudan Şifreli Yönetici JWT Girişi (/auth/v1/token?grant_type=password)
+    if (u.includes('/auth/v1/token?grant_type=password') && opts.method === 'POST') {
       const b = JSON.parse(opts.body || '{}');
-      if (b.token && b.token === lastDispatchedOtpCode) {
+      if (b.email && b.password && b.password.length === 64) {
         return {
           ok: true,
           status: 200,
@@ -122,7 +116,7 @@ function invokeRoute({ method, pathname, headers = {}, body = null, ip = '198.51
           }),
         };
       }
-      return { ok: false, status: 401, json: async () => ({ msg: 'Token expired or invalid' }) };
+      return { ok: false, status: 400, json: async () => ({ error_description: 'Invalid login credentials' }) };
     }
 
     // 3. Supabase Logout
@@ -281,83 +275,23 @@ function invokeRoute({ method, pathname, headers = {}, body = null, ip = '198.51
   });
   assert(lockedRes.status === 429, 'Kilitlenen saldırgan IP doğru şifreyle bile engellenmeliydi!');
 
-  console.log('6) 2 Aşamalı Dinamik E-posta OTP Doğrulaması, 4 Hatalı Kod İmhası ve Tek Kullanımlık Oturum test ediliyor...');
+  console.log('6) Doğrudan Şifreli Yönetici Girişi (E-posta + Şifre -> Anında Oturum) test ediliyor...');
   const adminIp = '192.0.2.55';
-  const step1a = await invokeRoute({
-    method: 'POST',
-    pathname: '/api/admin/login-step1',
-    body: { email: testEmail, password: testPw, _testSkipOtpDispatch: true },
-    ip: adminIp,
-  });
-  assert(step1a.status === 200 && step1a.json.challengeId, 'Admin 1. aşama girişi başarısız');
-  const firstOtp = lastDispatchedOtpCode;
-  assert(/^\d{6}$/.test(firstOtp), '6 haneli dinamik OTP üretilmedi');
-
-  // 4 kez yanlış OTP girildiğinde kod tamamen imha edilmeli
-  for (let k = 1; k <= 4; k++) {
-    const badOtpRes = await invokeRoute({
-      method: 'POST',
-      pathname: '/api/admin/verify-otp',
-      body: { challengeId: step1a.json.challengeId, code: '000000' },
-      ip: adminIp,
-    });
-    assert(badOtpRes.status === 401, 'Hatalı OTP 401 dönmedi');
-  }
-  const destroyedCheck = await invokeRoute({
-    method: 'POST',
-    pathname: '/api/admin/verify-otp',
-    body: { challengeId: step1a.json.challengeId, code: firstOtp },
-    ip: adminIp,
-  });
-  assert(destroyedCheck.status === 401, '4 hatalı denemeden sonra imha edilen OTP tekrar kabul edilemez!');
-
-  // Yeni giriş -> Yeni dinamik OTP -> Başarılı 2. aşama
-  const step1b = await invokeRoute({
-    method: 'POST',
-    pathname: '/api/admin/login-step1',
-    body: { email: testEmail, password: testPw, _testSkipOtpDispatch: true },
-    ip: adminIp,
-  });
-  const secondOtp = lastDispatchedOtpCode;
-
-  // Farklı IP'den kod çalma denemesi engellenmeli
-  const stolenChallenge = await invokeRoute({
-    method: 'POST',
-    pathname: '/api/admin/verify-otp',
-    body: { challengeId: step1b.json.challengeId, code: secondOtp },
-    ip: '203.0.113.99',
-  });
-  assert(stolenChallenge.status === 401, 'Farklı IP üzerinden OTP kullanımı engellenmedi!');
-
-  // Tekrar yeni challenge alıp doğru IP + doğru OTP ile oturum aç
-  const step1c = await invokeRoute({
-    method: 'POST',
-    pathname: '/api/admin/login-step1',
-    body: { email: testEmail, password: testPw, _testSkipOtpDispatch: true },
-    ip: adminIp,
-  });
-  const thirdOtp = lastDispatchedOtpCode;
-
   const verifyOk = await invokeRoute({
     method: 'POST',
-    pathname: '/api/admin/verify-otp',
-    body: { challengeId: step1c.json.challengeId, code: thirdOtp },
+    pathname: '/api/admin/login',
+    body: { email: testEmail, password: testPw },
     ip: adminIp,
   });
-  assert(verifyOk.status === 200 && verifyOk.json.csrfToken, 'Doğru OTP ile admin oturumu açılamadı');
-  const setCookie = verifyOk.headers['set-cookie'] || '';
+  assert(
+    verifyOk.status === 200 && verifyOk.json.csrfToken && verifyOk.json.directLogin === true,
+    'Doğru e-posta ve şifre ile doğrudan admin oturumu açılamadı'
+  );
+  const rawSetCookie = verifyOk.headers['set-cookie'] || '';
+  const setCookie = Array.isArray(rawSetCookie) ? rawSetCookie[0] : rawSetCookie;
   assert(setCookie.includes('HttpOnly') && setCookie.includes('SameSite=Strict') && setCookie.includes('Secure'), 'Çerez güvenlik bayrakları (HttpOnly/SameSite/Secure) eksik!');
   const cookiePair = setCookie.split(';')[0];
   const csrfToken = verifyOk.json.csrfToken;
-
-  // Aynı OTP ikinci kez kullanılamamalı!
-  const replayOtp = await invokeRoute({
-    method: 'POST',
-    pathname: '/api/admin/verify-otp',
-    body: { challengeId: step1c.json.challengeId, code: thirdOtp },
-    ip: adminIp,
-  });
-  assert(replayOtp.status === 401, 'Tek kullanımlık OTP ikinci kez kullanılabildi (Replay açığı)!');
 
   console.log('7) Admin Panel Okuma, Ek Dosya Sandbox İndirme, CSRF Zorunluluğu, Oturum Çalma Engeli ve Silme test ediliyor...');
   // CSRF başlığı olmadan çerezle istek reddedilmeli

@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="./styles.css?v=2.3" />
+  <link rel="stylesheet" href="./styles.css?v=2.5" />
 </head>
 <body>
   <!-- Tam Ekran Sürükle-Bırak Katmanı -->
@@ -1009,10 +1009,10 @@
         <button type="button" id="adminAuthCloseX" class="guide-close-x" title="Kapat" aria-label="Kapat">✕</button>
       </div>
 
-      <!-- Aşama 1: E-posta ve Şifre -->
+      <!-- Yönetici Girişi: E-posta ve Şifre -->
       <form id="adminStep1Form" class="fb-form" autocomplete="off" novalidate>
-        <h3 id="adminAuthTitle" class="guide-title" style="margin-top:0;">Yönetici Doğrulaması (1 / 2)</h3>
-        <p class="fb-anon-note">Kimlik doğrulandıktan sonra e-postanıza tek kullanımlık güvenlik kodu gönderilecektir.</p>
+        <h3 id="adminAuthTitle" class="guide-title" style="margin-top:0;">Yönetici Girişi</h3>
+        <p class="fb-anon-note">Yönetici paneline erişmek için yetkili e-posta adresinizi ve şifrenizi girin.</p>
 
         <div class="field-group">
           <label for="adminEmailInput">Yönetici E-posta Adresi</label>
@@ -1031,7 +1031,7 @@
 
         <div class="fb-submit-row">
           <button type="button" id="adminStep1CancelBtn" class="btn btn-ghost btn-sm">İptal</button>
-          <button type="submit" id="adminStep1SubmitBtn" class="btn btn-primary btn-sm">Doğrulama Kodu Gönder →</button>
+          <button type="submit" id="adminStep1SubmitBtn" class="btn btn-primary btn-sm">Giriş Yap ve Paneli Aç →</button>
         </div>
       </form>
 
@@ -1086,7 +1086,7 @@
       </div>
 
       <div id="adminSetupWarning" class="guide-tip hidden" style="border-color:rgba(255,179,0,0.5);">
-        ⚠️ <strong>Supabase Tablo Kurulumu Bekleniyor:</strong> Kalıcı veritabanı tablosunu aktifleştirmek için proje klasöründeki <code>supabase_geribildirim_kurulum.sql</code> dosyasını Supabase SQL Editor üzerinde bir kez çalıştırın.
+        ⚠️ <strong>Supabase Kurulum Komutu Bekleniyor:</strong> Veritabanı tablosunu ve şifreli doğrudan yönetici erişimini aktifleştirmek için klasördeki <code>supabase_geribildirim_kurulum.sql</code> dosyasının tamamını Supabase <strong>SQL Editor</strong> ekranına yapıştırıp <strong>RUN</strong> butonuna basın, ardından sağ üstteki <strong>🔄 Yenile</strong> butonuna tıklayın.
       </div>
 
       <div class="admin-stats-bar">
@@ -1121,6 +1121,6 @@
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="./app.js?v=2.3" defer></script>
+  <script src="./app.js?v=2.5" defer></script>
 </body>
 </html>

@@ -2874,11 +2874,11 @@
       }
 
       step1Submit.disabled = true;
-      step1Submit.textContent = 'Doğrulanıyor...';
+      step1Submit.textContent = 'Giriş yapılıyor...';
       step1Err.classList.add('hidden');
 
       try {
-        const res = await fetch('/api/admin/login-step1', {
+        const res = await fetch('/api/admin/login', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
@@ -2887,12 +2887,26 @@
         const data = await res.json().catch(() => ({}));
         passInp.value = ''; // Bellekte şifre bırakma
 
-        if (!res.ok || !data.challengeId) {
+        if (!res.ok) {
+          throw new Error(data.error || 'Kimlik doğrulaması başarısız.');
+        }
+
+        // Doğrudan şifreli tek aşamalı giriş — anında Yönetici Panelini aç!
+        if (data.csrfToken) {
+          adminCsrfToken = data.csrfToken;
+          activeChallengeId = '';
+          closeAdminAuthModal();
+          startAdminSessionCountdown(Number(data.idleTimeoutSec) || 1800);
+          openAdminPanel();
+          return;
+        }
+
+        if (!data.challengeId) {
           throw new Error(data.error || 'Kimlik doğrulaması başarısız.');
         }
 
         activeChallengeId = data.challengeId;
-        otpHint.textContent = `${data.maskedEmail || 'Yönetici e-posta'} adresinize tek kullanımlık doğrulama e-postası gönderildi. Gelen 6 haneli kodu yazabilir veya e-postadaki "Sign in" yazısına sağ tıklayıp "Bağlantı adresini kopyala" diyerek aşağıya yapıştırabilirsiniz.`;
+        otpHint.textContent = `${data.maskedEmail || 'Yönetici e-posta'} adresinize doğrulama kodu gönderildi.`;
         step1Form.classList.add('hidden');
         step2Form.classList.remove('hidden');
         otpInp.value = '';
@@ -2915,7 +2929,7 @@
         step1Err.classList.remove('hidden');
       } finally {
         step1Submit.disabled = false;
-        step1Submit.textContent = 'Doğrulama Kodu Gönder →';
+        step1Submit.textContent = 'Giriş Yap ve Paneli Aç →';
       }
     });
 
@@ -3278,6 +3292,35 @@
       } catch (_) {}
       forceLockAdminPanel('Yönetici oturumu güvenli şekilde kapatıldı.');
     });
+
+    // E-postadaki "Oturum aç" bağlantısına tıklandığında (Site URL ayarlandıysa) URL hash'ini otomatik yakalayıp doğrula
+    if (window.location.hash && window.location.hash.includes('access_token=')) {
+      const fullCallbackUrl = window.location.href;
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (_) {}
+
+      (async () => {
+        try {
+          const res = await fetch('/api/admin/verify-otp', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ challengeId: activeChallengeId || '', code: fullCallbackUrl }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.csrfToken) {
+            adminCsrfToken = data.csrfToken;
+            activeChallengeId = '';
+            closeAdminAuthModal();
+            startAdminSessionCountdown(Number(data.idleTimeoutSec) || 1800);
+            openAdminPanel();
+          } else if (data.error) {
+            showToast(data.error);
+          }
+        } catch (_) {}
+      })();
+    }
   }
 
   // Tüm Sistemleri Başlat

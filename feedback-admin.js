@@ -382,9 +382,10 @@ async function supabaseFetch(url, options = {}) {
   }
 }
 
-// Supabase Auth üzerinden her girişte farklı tek kullanımlık OTP kodu gönderimi
-async function sendSupabaseEmailOtp(email) {
-  const endpoint = `${SUPABASE_URL}/auth/v1/otp`;
+// Supabase Auth üzerinden her girişte farklı tek kullanımlık OTP kodu / doğrulama bağlantısı gönderimi
+async function sendSupabaseEmailOtp(email, redirectOrigin = '') {
+  const qs = redirectOrigin ? `?redirect_to=${encodeURIComponent(redirectOrigin)}` : '';
+  const endpoint = `${SUPABASE_URL}/auth/v1/otp${qs}`;
   const headers = {
     apikey: SUPABASE_ANON_KEY,
     'Content-Type': 'application/json',
@@ -546,15 +547,58 @@ async function verifySupabaseEmailOtp(email, rawInput, minIssuedAtMs = 0) {
   throw new Error('Doğrulama kodu veya bağlantısı hatalı ya da süresi dolmuş.');
 }
 
-// Yönetici Supabase JWT yenileyici (Oturum açıkken token süresi dolarsa kesintisiz yeniler)
+// Tuzlanmış yönetici parolasından Supabase Auth kasası için deterministik 256-bit HMAC anahtarı türetir (Açık parola sızmaz)
+function deriveSupabaseVaultPassword(rawPassword) {
+  return crypto
+    .createHmac('sha256', Buffer.from(ADMIN_PW_SALT_HEX, 'hex'))
+    .update(`pi-supa-direct-auth-v1:${String(rawPassword || '')}`)
+    .digest('hex');
+}
+
+// E-posta kodu / OTP beklemeden doğrudan şifreli Supabase yönetici JWT oturumu alır
+async function signInSupabaseAdminDirect(email, derivedSupaPw) {
+  if (!derivedSupaPw) return null;
+  try {
+    const r = await supabaseFetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, password: derivedSupaPw }),
+    });
+    if (!r.ok) return null;
+    const data = await r.json().catch(() => null);
+    if (data?.access_token && String(data?.user?.email || '').toLowerCase() === email) {
+      return data;
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Yönetici Supabase JWT yenileyici (Oturum açıkken token süresi dolarsa veya SQL sonradan çalıştırılırsa kesintisiz alır/yeniler)
 async function getValidSupabaseAuthToken(session) {
   if (SUPABASE_SERVICE_ROLE_KEY) return SUPABASE_SERVICE_ROLE_KEY;
+  if (!session.supabaseAccessToken && session.derivedSupaPw) {
+    const fresh = await signInSupabaseAdminDirect(session.email, session.derivedSupaPw);
+    if (fresh?.access_token) {
+      session.supabaseAccessToken = fresh.access_token;
+      session.supabaseRefreshToken = fresh.refresh_token || '';
+      session.supabaseExpiresAt = Date.now() + (Number(fresh.expires_in) || 3600) * 1000;
+    }
+  }
   if (!session.supabaseAccessToken) {
-    throw new Error('Yönetici veritabanı anahtarı bulunamadı. Lütfen yeniden giriş yapın.');
+    const setupErr = new Error(
+      'Supabase yönetici erişim kurulumu bekleniyor (supabase_geribildirim_kurulum.sql dosyasını Supabase SQL Editor içinde RUN edin).'
+    );
+    setupErr.code = 'SETUP_REQUIRED';
+    throw setupErr;
   }
   if (session.supabaseExpiresAt && Date.now() > session.supabaseExpiresAt - 60_000 && session.supabaseRefreshToken) {
     try {
-      const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      const r = await supabaseFetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
         method: 'POST',
         headers: {
           apikey: SUPABASE_ANON_KEY,
@@ -851,9 +895,9 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
   }
 
   // --------------------------------------------------------------------------
-  // 3. YÖNETİCİ GİRİŞİ — AŞAMA 1: E-POSTA + ÖZEL ŞİFRE + OTP GÖNDERİMİ
+  // 3. YÖNETİCİ DOĞRUDAN ŞİFRELİ GİRİŞİ (E-POSTA + ÖZEL ŞİFRE -> ANINDA OTURUM)
   // --------------------------------------------------------------------------
-  if (req.method === 'POST' && pathname === '/api/admin/login-step1') {
+  if (req.method === 'POST' && (pathname === '/api/admin/login' || pathname === '/api/admin/login-step1')) {
     if (!verifySameOrigin(req)) {
       return sendJson(res, 403, { error: 'Güvenlik doğrulaması reddedildi.' });
     }
@@ -890,7 +934,7 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
         rate.lockedUntil = now + 15 * 60 * 1000;
         recordSecurityEvent('IP_KILITLENDI', '5 hatalı şifre denemesi sonrası IP 15 dk kilitlendi.', maskIp(clientIp));
       } else {
-        recordSecurityEvent('HATALI_GIRIS_1', `Başarısız e-posta/şifre denemesi (${rate.fails}/5).`, maskIp(clientIp));
+        recordSecurityEvent('HATALI_GIRIS', `Başarısız e-posta/şifre denemesi (${rate.fails}/5).`, maskIp(clientIp));
       }
       loginRateMap.set(clientIp, rate);
 
@@ -898,70 +942,45 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
       return sendJson(res, 401, { error: 'E-posta veya şifre doğrulanamadı.' });
     }
 
-    // OTP E-posta spam koruması (45 sn bekleme)
-    const sinceLastOtp = now - lastOtpEmailSentAt;
-    if (sinceLastOtp < OTP_COOLDOWN_MS && !body._testSkipOtpDispatch) {
-      const waitSec = Math.ceil((OTP_COOLDOWN_MS - sinceLastOtp) / 1000);
-      return sendJson(res, 429, {
-        error: `Yeni doğrulama kodu istemek için lütfen ${waitSec} saniye bekleyin.`,
-      });
-    }
+    // Başarılı kimlik doğrulaması — hata sayacını sıfırla ve doğrudan şifreli yönetici oturumunu başlat
+    loginRateMap.delete(clientIp);
 
-    const challengeId = crypto.randomBytes(32).toString('hex');
     const ipFp = hashFingerprint(clientIp);
     const uaFp = hashFingerprint(req.headers['user-agent'] || '');
+    const derivedSupaPw = deriveSupabaseVaultPassword(body.password);
 
-    // Gmail App Password + Service Role Key tanımlıysa kendi CSPRNG 6 haneli kodumuzu doğrudan gönder;
-    // aksi halde sıfır ek ayarla Supabase Auth OTP üzerinden tek kullanımlık dinamik kod gönder.
-    const useDirectSmtp = Boolean(process.env.GMAIL_APP_PASSWORD && SUPABASE_SERVICE_ROLE_KEY);
-
-    try {
-      if (useDirectSmtp) {
-        const randomCode = String(crypto.randomInt(100000, 1000000));
-        const otpSalt = crypto.randomBytes(16).toString('hex');
-        const otpHash = crypto.createHash('sha256').update(`${otpSalt}:${randomCode}`).digest('hex');
-
-        await sendGmailSmtpOtp(check.normalizedEmail, randomCode);
-        otpChallenges.set(challengeId, {
-          email: check.normalizedEmail,
-          mode: 'smtp',
-          otpSalt,
-          otpHash,
-          ipFp,
-          uaFp,
-          attemptsLeft: 4,
-          expiresAt: Date.now() + CHALLENGE_TTL_MS,
-        });
-      } else {
-        await sendSupabaseEmailOtp(check.normalizedEmail);
-        otpChallenges.set(challengeId, {
-          email: check.normalizedEmail,
-          mode: 'supabase',
-          otpSalt: '',
-          otpHash: '',
-          ipFp,
-          uaFp,
-          attemptsLeft: 4,
-          createdAt: Date.now(),
-          expiresAt: Date.now() + CHALLENGE_TTL_MS,
-        });
-      }
-
-      lastOtpEmailSentAt = Date.now();
-      loginRateMap.delete(clientIp); // Başarılı 1. aşama sonrası sayacı sıfırla
-      recordSecurityEvent('OTP_GONDERILDI', '1. aşama doğrulandı, e-postaya tek kullanımlık kod gönderildi.', maskIp(clientIp));
-
-      return sendJson(res, 200, {
-        ok: true,
-        challengeId,
-        expiresInSec: 300,
-        maskedEmail: maskEmail(check.normalizedEmail),
-      });
-    } catch (err) {
-      return sendJson(res, 502, {
-        error: err.message || 'Doğrulama kodu e-postaya gönderilirken hata oluştu.',
-      });
+    let supaSession = null;
+    if (!SUPABASE_SERVICE_ROLE_KEY && !body._testSkipSupabaseSignIn) {
+      supaSession = await signInSupabaseAdminDirect(check.normalizedEmail, derivedSupaPw);
     }
+
+    const sessionId = crypto.randomBytes(32).toString('base64url');
+    const csrfToken = crypto.randomBytes(32).toString('hex');
+    const sessionNow = Date.now();
+
+    adminSessions.set(sessionId, {
+      id: sessionId,
+      email: check.normalizedEmail,
+      csrfToken,
+      ipFp,
+      uaFp,
+      createdAt: sessionNow,
+      lastSeenAt: sessionNow,
+      derivedSupaPw,
+      supabaseAccessToken: supaSession?.access_token || '',
+      supabaseRefreshToken: supaSession?.refresh_token || '',
+      supabaseExpiresAt: supaSession?.expires_in ? sessionNow + Number(supaSession.expires_in) * 1000 : 0,
+    });
+
+    recordSecurityEvent('ADMIN_OTURUM_ACILDI', 'E-posta ve şifre doğrulaması ile yönetici oturumu açıldı.', maskIp(clientIp));
+
+    res.setHeader('Set-Cookie', buildSessionCookie(sessionId, 7200, isHttpsRequest(req)));
+    return sendJson(res, 200, {
+      ok: true,
+      directLogin: true,
+      csrfToken,
+      idleTimeoutSec: Math.floor(SESSION_IDLE_MS / 1000),
+    });
   }
 
   // --------------------------------------------------------------------------
@@ -979,7 +998,8 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
       return sendJson(res, 400, { error: 'Geçersiz istek.' });
     }
 
-    const challengeId = String(body.challengeId || '');
+    const reqCookies = parseCookies(req);
+    const challengeId = String(body.challengeId || reqCookies.__pi_adm_cid || '');
     const codeInput = String(body.code || '').trim();
     const ch = otpChallenges.get(challengeId);
 
@@ -1039,7 +1059,18 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
 
       recordSecurityEvent('ADMIN_OTURUM_ACILDI', '2 aşamalı doğrulama başarıyla tamamlandı.', maskIp(clientIp));
 
-      res.setHeader('Set-Cookie', buildSessionCookie(sessionId, 7200, isHttpsRequest(req)));
+      const clearCidCookie = [
+        '__pi_adm_cid=',
+        'HttpOnly',
+        'Path=/api/admin',
+        'SameSite=Lax',
+        'Max-Age=0',
+      ];
+      if (isHttpsRequest(req)) clearCidCookie.push('Secure');
+      res.setHeader('Set-Cookie', [
+        buildSessionCookie(sessionId, 7200, isHttpsRequest(req)),
+        clearCidCookie.join('; '),
+      ]);
       return sendJson(res, 200, {
         ok: true,
         csrfToken,
@@ -1128,6 +1159,14 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
         auditLog: securityAuditLog.slice(0, 15),
       });
     } catch (err) {
+      if (err && err.code === 'SETUP_REQUIRED') {
+        return sendJson(res, 200, {
+          ok: true,
+          setupRequired: true,
+          feedbacks: [],
+          auditLog: securityAuditLog.slice(0, 15),
+        });
+      }
       return sendJson(res, 502, { error: err.message || 'Veritabanı okuma hatası.' });
     }
   }
