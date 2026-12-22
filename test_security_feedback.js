@@ -277,9 +277,11 @@ function invokeRoute({ method, pathname, headers = {}, body = null, ip = '198.51
 
   console.log('6) Doğrudan Şifreli Yönetici Girişi (E-posta + Şifre -> Anında Oturum) test ediliyor...');
   const adminIp = '192.0.2.55';
+  process.env.RENDER = 'true'; // Canlı Render + Cloudflare ortamını birebir simüle et!
   const verifyOk = await invokeRoute({
     method: 'POST',
     pathname: '/api/admin/login',
+    headers: { 'x-forwarded-for': '88.241.12.34, 172.68.10.11' },
     body: { email: testEmail, password: testPw },
     ip: adminIp,
   });
@@ -293,7 +295,7 @@ function invokeRoute({ method, pathname, headers = {}, body = null, ip = '198.51
   const cookiePair = setCookie.split(';')[0];
   const csrfToken = verifyOk.json.csrfToken;
 
-  console.log('7) Admin Panel Okuma, Ek Dosya Sandbox İndirme, CSRF Zorunluluğu, Oturum Çalma Engeli ve Silme test ediliyor...');
+  console.log('7) Render Proxy Değişimi, Konteyner Yeniden Başlatma Dayanıklılığı, CSRF, Sandbox İndirme ve Silme test ediliyor...');
   // CSRF başlığı olmadan çerezle istek reddedilmeli
   const noCsrfRes = await invokeRoute({
     method: 'GET',
@@ -303,14 +305,21 @@ function invokeRoute({ method, pathname, headers = {}, body = null, ip = '198.51
   });
   assert(noCsrfRes.status === 401, 'X-Pi-Csrf başlığı olmayan istek engellenmedi!');
 
-  // Geçerli Çerez + Geçerli CSRF ile geri bildirim listesi
+  // Canlı Render Senaryosu: Cloudflare yük dengeleyici proxy IP'si değişse + GET isteğinde Origin olmasa + sunucu RAM sıfırlansa bile oturum DÜŞMEMELİ!
+  _internalForTests.adminSessions.clear();
   const listRes = await invokeRoute({
     method: 'GET',
     pathname: '/api/admin/feedbacks',
-    headers: { cookie: cookiePair, 'x-pi-csrf': csrfToken },
-    ip: adminIp,
+    headers: {
+      origin: '', // Tarayıcılar aynı-origin GET isteğinde Origin göndermez!
+      'sec-fetch-site': 'same-origin',
+      'x-forwarded-for': '88.241.12.34, 172.68.99.205', // Farklı Cloudflare/Render proxy worker IP'si!
+      cookie: cookiePair,
+      'x-pi-csrf': csrfToken,
+    },
+    ip: '10.204.88.19',
   });
-  assert(listRes.status === 200 && listRes.json.feedbacks.length === 1, 'Admin geri bildirim listesi alınamadı');
+  assert(listRes.status === 200 && listRes.json.feedbacks.length === 1, 'Render proxy değişimi sonrasında Admin geri bildirim listesi alınamadı!');
   const fbId = listRes.json.feedbacks[0].id;
 
   // Ek dosyayı güvenli sandbox başlıklarıyla indir
@@ -344,14 +353,18 @@ function invokeRoute({ method, pathname, headers = {}, body = null, ip = '198.51
   });
   assert(delRes.status === 200 && mockDbRows.length === 0 && mockStorageFiles.size === 0, 'Kayıt ve ek dosya tam silinemedi');
 
-  // Çalınmış çerez + çalınmış CSRF ile FARKLI IP üzerinden erişim anında oturumu imha etmeli!
+  // Çalınmış çerez + çalınmış CSRF ile FARKLI tarayıcı/script (örn. curl/Python) üzerinden erişim anında oturumu imha etmeli!
   const hijackRes = await invokeRoute({
     method: 'GET',
     pathname: '/api/admin/feedbacks',
-    headers: { cookie: cookiePair, 'x-pi-csrf': csrfToken },
+    headers: {
+      cookie: cookiePair,
+      'x-pi-csrf': csrfToken,
+      'user-agent': 'curl/8.5.0 AttackerBot',
+    },
     ip: '198.51.100.250',
   });
-  assert(hijackRes.status === 401, 'Farklı IP üzerinden çalınmış oturum engellenmedi!');
+  assert(hijackRes.status === 401, 'Farklı cihaz/script üzerinden çalınmış oturum engellenmedi!');
   assert(_internalForTests.adminSessions.size === 0, 'Çalınmaya çalışılan oturum sunucu belleğinden silinmedi!');
 
   console.log('\n✅ TÜM KRİPTOGRAFİK GÜVENLİK, 2FA OTP, BRUTE-FORCE, CSRF, SANDBOX VE SUPABASE TESTLERİ (%100) BAŞARILI!');

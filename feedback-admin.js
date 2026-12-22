@@ -63,8 +63,17 @@ const ADMIN_PW_SCRYPT_HEX = (
   'e86ca2d91e6b92676db856d5a7801cb206e3319dd35331bf717644cc2d158167deddac1bf463cd735fa39c7a63825962b46df1a4411ca45502ca25c700f4f5e5'
 ).toLowerCase();
 
-// Sunucu çalışma zamanı HMAC sırrı (Dosya ekleme biletleri ve parmak izi doğrulaması için)
-const RUNTIME_HMAC_SECRET = crypto.randomBytes(32);
+// Sunucu HMAC ve AES-256-GCM oturum mühürleme anahtarları (Render konteyner yeniden başlasa bile oturumu korur)
+const RUNTIME_HMAC_SECRET = crypto.scryptSync(
+  ADMIN_PW_SCRYPT_HEX,
+  Buffer.from(`${ADMIN_PW_SALT_HEX}:hmac-v2`, 'utf8'),
+  32
+);
+const SESSION_SEAL_KEY = crypto.scryptSync(
+  ADMIN_PW_SCRYPT_HEX,
+  Buffer.from(`${ADMIN_PW_SALT_HEX}:aes256gcm-v2`, 'utf8'),
+  32
+);
 
 // İzin verilen güvenli geri bildirim dosya uzantıları (Beyaz Liste - Zararlı script/exe yüklemesini %100 engeller)
 const ALLOWED_ATTACHMENT_EXTS = new Set([
@@ -107,6 +116,7 @@ const feedbackRateMap = new Map();     // ip -> { timestamps: number[] }
 const attachmentTickets = new Map();   // token -> { storagePath, originalName, mime, size, expiresAt }
 const otpChallenges = new Map();       // challengeId -> { email, mode, otpHash, otpSalt, ipFp, uaFp, attemptsLeft, expiresAt }
 const adminSessions = new Map();       // sessionId -> session data
+const revokedSessionIds = new Set();   // Çıkış yapılan veya engellenen oturum kimlikleri
 const securityAuditLog = [];           // Son 60 güvenlik olayı (Admin panelinde görüntülenir)
 
 let lastOtpEmailSentAt = 0;
@@ -114,7 +124,41 @@ const OTP_COOLDOWN_MS = 45 * 1000;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const SESSION_IDLE_MS = 30 * 60 * 1000;
 const SESSION_MAX_MS = 2 * 60 * 60 * 1000;
-const COOKIE_NAME = '__pi_adm_sid';
+const COOKIE_NAME = '__pi_adm_v2';
+
+function sealSessionCookieValue(session) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', SESSION_SEAL_KEY, iv);
+  const payload = JSON.stringify({
+    id: session.id,
+    email: session.email,
+    csrfToken: session.csrfToken,
+    uaFp: session.uaFp,
+    derivedSupaPw: session.derivedSupaPw || '',
+    createdAt: session.createdAt,
+  });
+  const enc = Buffer.concat([cipher.update(payload, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([iv, tag, enc]).toString('base64url');
+}
+
+function unsealSessionCookieValue(rawToken) {
+  try {
+    const buf = Buffer.from(String(rawToken || ''), 'base64url');
+    if (buf.length < 29) return null;
+    const iv = buf.subarray(0, 12);
+    const tag = buf.subarray(12, 28);
+    const enc = buf.subarray(28);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', SESSION_SEAL_KEY, iv);
+    decipher.setAuthTag(tag);
+    const jsonStr = Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+    const parsed = JSON.parse(jsonStr);
+    if (!parsed || !parsed.id || !parsed.csrfToken || !parsed.email) return null;
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
 
 function recordSecurityEvent(type, detail, ipMasked = '') {
   securityAuditLog.unshift({
@@ -127,12 +171,15 @@ function recordSecurityEvent(type, detail, ipMasked = '') {
 }
 
 function getClientIp(req) {
+  // Cloudflare / Render gerçek istemci IP başlıkları (X-Forwarded-For son elemanı proxy IP'si olduğu için ASLA alınmaz!)
+  const directRealIp = req.headers['cf-connecting-ip'] || req.headers['true-client-ip'];
+  if (typeof directRealIp === 'string' && directRealIp.trim()) {
+    return directRealIp.trim();
+  }
   const xff = req.headers['x-forwarded-for'];
   if (typeof xff === 'string' && xff.trim()) {
-    const parts = xff.split(',').map((s) => s.trim()).filter(Boolean);
-    if (parts.length > 0) {
-      return process.env.RENDER ? parts[parts.length - 1] : parts[0];
-    }
+    const first = xff.split(',')[0].trim();
+    if (first) return first;
   }
   return req.socket?.remoteAddress || '0.0.0.0';
 }
@@ -181,25 +228,37 @@ function applySecurityHeaders(res) {
 }
 
 function verifySameOrigin(req) {
-  const host = String(req.headers.host || '').toLowerCase();
-  if (!host) return false;
+  const allowedHosts = new Set();
+  const h1 = String(req.headers.host || '').split(',')[0].trim().toLowerCase();
+  const h2 = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+  if (h1) allowedHosts.add(h1);
+  if (h2) allowedHosts.add(h2);
+  if (allowedHosts.size === 0) return false;
 
   const origin = req.headers.origin;
   if (origin) {
     try {
-      return new URL(origin).host.toLowerCase() === host;
+      return allowedHosts.has(new URL(origin).host.toLowerCase());
     } catch (_) {
       return false;
     }
   }
+
   const referer = req.headers.referer;
   if (referer) {
     try {
-      return new URL(referer).host.toLowerCase() === host;
+      return allowedHosts.has(new URL(referer).host.toLowerCase());
     } catch (_) {
       return false;
     }
   }
+
+  // Aynı origin GET isteklerinde tarayıcılar Origin göndermeyebilir; modern tarayıcı Sec-Fetch-Site doğrulaması
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (req.method === 'GET' && secFetchSite === 'same-origin') {
+    return true;
+  }
+
   return false;
 }
 
@@ -217,12 +276,12 @@ function parseCookies(req) {
   return out;
 }
 
-function buildSessionCookie(sessionId, maxAgeSec, secure) {
+function buildSessionCookie(cookieValue, maxAgeSec, secure) {
   const parts = [
-    `${COOKIE_NAME}=${sessionId}`,
+    `${COOKIE_NAME}=${cookieValue}`,
     'HttpOnly',
     'SameSite=Strict',
-    'Path=/api/admin',
+    'Path=/',
     `Max-Age=${maxAgeSec}`,
   ];
   if (secure) parts.push('Secure');
@@ -619,25 +678,51 @@ async function getValidSupabaseAuthToken(session) {
   return session.supabaseAccessToken;
 }
 
-// Aktif yönetici oturumunu doğrula (Cookie + CSRF + Parmak İzi + Idle/Max Süre)
+// Aktif yönetici oturumunu doğrula (AES-256-GCM HttpOnly Cookie + Bellek İçi CSRF + Tarayıcı Parmak İzi + Idle/Max Süre)
 function authenticateAdminRequest(req, requireCsrf = true) {
   const cookies = parseCookies(req);
-  const sid = cookies[COOKIE_NAME];
-  if (!sid || !adminSessions.has(sid)) return null;
+  const rawCookieVal = cookies[COOKIE_NAME];
+  if (!rawCookieVal) return null;
 
-  const session = adminSessions.get(sid);
   const now = Date.now();
+  let session = adminSessions.get(rawCookieVal) || null;
 
-  if (now - session.lastSeenAt > SESSION_IDLE_MS || now - session.createdAt > SESSION_MAX_MS) {
-    adminSessions.delete(sid);
+  if (!session) {
+    const unsealed = unsealSessionCookieValue(rawCookieVal);
+    if (!unsealed || revokedSessionIds.has(unsealed.id)) return null;
+    session = adminSessions.get(unsealed.id) || {
+      id: unsealed.id,
+      email: unsealed.email,
+      csrfToken: unsealed.csrfToken,
+      uaFp: unsealed.uaFp,
+      derivedSupaPw: unsealed.derivedSupaPw || '',
+      createdAt: Number(unsealed.createdAt) || now,
+      lastSeenAt: Number(unsealed.createdAt) || now,
+      supabaseAccessToken: '',
+      supabaseRefreshToken: '',
+      supabaseExpiresAt: 0,
+    };
+    adminSessions.set(session.id, session);
+  }
+
+  if (revokedSessionIds.has(session.id)) {
+    adminSessions.delete(session.id);
     return null;
   }
 
-  const ipFp = hashFingerprint(getClientIp(req));
+  if (now - session.lastSeenAt > SESSION_IDLE_MS || now - session.createdAt > SESSION_MAX_MS) {
+    adminSessions.delete(session.id);
+    revokedSessionIds.add(session.id);
+    return null;
+  }
+
+  // Tarayıcı User-Agent parmak izi bağlaması (Cloudflare/Render yük dengeleyici proxy IP değişimlerinden etkilenmez,
+  // ancak çerezin farklı bir tarayıcı/cihaz/script üzerinden kullanılmasını anında engeller!)
   const uaFp = hashFingerprint(req.headers['user-agent'] || '');
-  if (session.ipFp !== ipFp || session.uaFp !== uaFp) {
-    recordSecurityEvent('OTURUM_ENGEL', 'IP veya tarayıcı uyuşmazlığı nedeniyle oturum kapatıldı.', maskIp(getClientIp(req)));
-    adminSessions.delete(sid);
+  if (session.uaFp !== uaFp) {
+    recordSecurityEvent('OTURUM_ENGEL', 'Farklı tarayıcı/cihaz uyuşmazlığı nedeniyle oturum kapatıldı.', maskIp(getClientIp(req)));
+    adminSessions.delete(session.id);
+    revokedSessionIds.add(session.id);
     return null;
   }
 
@@ -954,11 +1039,11 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
       supaSession = await signInSupabaseAdminDirect(check.normalizedEmail, derivedSupaPw);
     }
 
-    const sessionId = crypto.randomBytes(32).toString('base64url');
+    const sessionId = crypto.randomBytes(24).toString('base64url');
     const csrfToken = crypto.randomBytes(32).toString('hex');
     const sessionNow = Date.now();
 
-    adminSessions.set(sessionId, {
+    const sessionRecord = {
       id: sessionId,
       email: check.normalizedEmail,
       csrfToken,
@@ -970,11 +1055,18 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
       supabaseAccessToken: supaSession?.access_token || '',
       supabaseRefreshToken: supaSession?.refresh_token || '',
       supabaseExpiresAt: supaSession?.expires_in ? sessionNow + Number(supaSession.expires_in) * 1000 : 0,
-    });
+    };
+    adminSessions.set(sessionId, sessionRecord);
 
     recordSecurityEvent('ADMIN_OTURUM_ACILDI', 'E-posta ve şifre doğrulaması ile yönetici oturumu açıldı.', maskIp(clientIp));
 
-    res.setHeader('Set-Cookie', buildSessionCookie(sessionId, 7200, isHttpsRequest(req)));
+    const sealedTicket = sealSessionCookieValue(sessionRecord);
+    const httpsReq = isHttpsRequest(req);
+    const clearLegacyCookie = `__pi_adm_sid=; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=0${httpsReq ? '; Secure' : ''}`;
+    res.setHeader('Set-Cookie', [
+      buildSessionCookie(sealedTicket, 7200, httpsReq),
+      clearLegacyCookie,
+    ]);
     return sendJson(res, 200, {
       ok: true,
       directLogin: true,
@@ -1098,8 +1190,17 @@ async function handleFeedbackAndAdminRoutes(req, res, pathname, helpers) {
   // --------------------------------------------------------------------------
   if (req.method === 'POST' && pathname === '/api/admin/logout') {
     const session = authenticateAdminRequest(req, true);
+    if (session?.id) {
+      adminSessions.delete(session.id);
+      revokedSessionIds.add(session.id);
+    }
     const cookies = parseCookies(req);
     if (cookies[COOKIE_NAME]) {
+      const unsealed = unsealSessionCookieValue(cookies[COOKIE_NAME]);
+      if (unsealed?.id) {
+        adminSessions.delete(unsealed.id);
+        revokedSessionIds.add(unsealed.id);
+      }
       adminSessions.delete(cookies[COOKIE_NAME]);
     }
     if (session?.supabaseAccessToken) {
